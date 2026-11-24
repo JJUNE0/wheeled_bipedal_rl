@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+logs/
+mj_lab/logs/
+wandb/
+docs/exp/
+sim2sim/.ros2/
+MUJOCO_LOG.TXT
+.vscode/

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "execution_domain": "DESKTOP_DRY_RUN",
+  "evidence_status": "PASS",
+  "framework": "mjlab",
+  "family": "locomotion",
+  "task": "stairs_rph_mix",
+  "training_task": "stairs_rph_mix",
+  "date": "20261121",
+  "step": 85000,
+  "role": "policy",
+  "weight_file": "policy.pt",
+  "source_checkpoint": "/home/cocel/Desktop/Research/tita_gluon_wbc/mj_lab/logs/flash_sac/tita_mjlab_191048_078039/model_85000/actor.pt",
+  "source_sha256": "8e342e61f2cb82819e4d1488136d67350eae5ca2c058d488bc33a25a4173c811",
+  "teacher_checkpoint": "/home/cocel/Desktop/Research/tita_gluon_wbc/mj_lab/logs/flash_sac/tita_mjlab_191048_078039/model_85000/actor.pt",
+  "teacher_sha256": "8e342e61f2cb82819e4d1488136d67350eae5ca2c058d488bc33a25a4173c811",
+  "hardware_export_validated": false,
+  "files": {
+    "target_critic.pt": "b17101423d0a7c2e35f3391c62d52d7edbfa8be995830fd98514e732d0025a59",
+    "agent_state.pt": "c1940bee7d86cbdf2d3c81aa06d9f9091d7ec93627b944b25535f243901b5aa4",
+    "ddt.json": "3062c1e7ebb14829ea2b78593b4d321167ce60ba89d8f0c22bdbb9f75f0dfdee",
+    "actor.pt": "8e342e61f2cb82819e4d1488136d67350eae5ca2c058d488bc33a25a4173c811",
+    "reward_normalizer.pt": "7b524e5ab0a7d62adfe6696a9a33f516c3cb7a57b7b3bdf4ed8cd2ef8842ca53",
+    "temperature.pt": "aeed158cf51e76f6168410d756b1d5acf47275a02a594699b5fdd2fc0b26d133",
+    "env.yaml": "c808a2a15f6a0fe0261dfd31968ef49802b7086f7bb25f347eb68ca9a9166c3b",
+    "policy.pt": "8e342e61f2cb82819e4d1488136d67350eae5ca2c058d488bc33a25a4173c811",
+    "mjlab_env.yaml": "69b664b9fd5328d11c21ecab271886efe1643c8fb13394542eb499c7575f6afa",
+    "agent.json": "8b0d8368bea237fad7e054e366550da5cd1d5ecf28d3c2dc5a2f24e671c62592",
+    "env.pkl": "bbbc025e80537a4e024e3571a01dd06b34065e2a189b2e1ccda27115a0a0cafe",
+    "critic.pt": "cb062dc4b213912f695727d9146615255bc3206aacd5ce324c606a407134f03d"
+  }
+}

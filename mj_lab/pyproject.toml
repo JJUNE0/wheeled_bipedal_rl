@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tita-mjlab"
+version = "0.1.0"
+description = "TITA mjlab environments (RPH, stairs, flat torque residual) using FlashSAC"
+requires-python = ">=3.12"
+dependencies = [
+  "mjlab==1.6.0",
+  "gymnasium",
+  "cloudpickle",
+  "pyyaml",
+  "wandb",
+  "tensorboard",
+  "imageio",
+  "imageio-ffmpeg",
+  "pillow",
+]
+
+[tool.setuptools]
+packages = [
+  "mj_lab",
+  "mj_lab.flash_sac",
+  "mj_lab.robots",
+  "mj_lab.robots.tita",
+  "mj_lab.robots.tita.common",
+  "mj_lab.robots.tita.residual",
+  "mj_lab.robots.tita.roll_pitch_height",
+  "mj_lab.robots.tita.stairs",
+  "mj_lab.scripts",
+]
+package-dir = {mj_lab = "."}

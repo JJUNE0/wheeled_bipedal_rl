@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "teacher": "../checkpoints/rph_base/policy.pt",
+  "residual_torque": "../checkpoints/rph_residual_torque/residual.policy.pt"
+}

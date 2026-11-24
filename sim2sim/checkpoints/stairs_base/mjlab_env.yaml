@@ -1,0 +1,1549 @@
+decimation: 4
+scene:
+  num_envs: 2867
+  env_spacing: 2.5
+  terrain:
+    init_state:
+      pos:
+      - 0.0
+      - 0.0
+      - 0.0
+      rot:
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      lin_vel:
+      - 0.0
+      - 0.0
+      - 0.0
+      ang_vel:
+      - 0.0
+      - 0.0
+      - 0.0
+      joint_pos:
+        .*: 0.0
+      joint_vel:
+        .*: 0.0
+    spec_fn: mjlab.entity.entity:EntityCfg.<lambda>.<locals>.<lambda>
+    articulation: null
+    sort_actuators: false
+    lights:
+    - name: sun
+      body: world
+      mode: fixed
+      target: null
+      type: directional
+      castshadow: true
+      pos:
+      - 0.0
+      - 0.0
+      - 1.5
+      dir:
+      - 0.0
+      - 0.0
+      - -1.0
+      cutoff: 45.0
+      exponent: 10.0
+      diffuse: null
+      specular: null
+      ambient: null
+      active: true
+      attenuation:
+      - 1.0
+      - 0.0
+      - 0.0
+    cameras: []
+    textures: []
+    materials: []
+    meshes: []
+    geoms: []
+    collisions: []
+    terrain_type: generator
+    terrain_generator:
+      seed: 42
+      curriculum: true
+      size:
+      - 10.5
+      - 3.6
+      border_width: 0.5
+      border_height: 0.8
+      num_rows: 12
+      num_cols: 2
+      color_scheme: none
+      sub_terrains:
+        stairs_40cm:
+          proportion: 0.5
+          size:
+          - 10.5
+          - 3.6
+          flat_patch_sampling: null
+          step_height_range:
+          - 0.02
+          - 0.2
+          step_width_range:
+          - 0.4
+          - 0.4
+          num_steps: 9
+          approach_length: 3.0
+          spawn_x: 1.6
+          base_thickness: 0.4
+          wall_width: 0.15
+          wall_height: 0.5
+        stairs_34_40cm:
+          proportion: 0.5
+          size:
+          - 10.5
+          - 3.6
+          flat_patch_sampling: null
+          step_height_range:
+          - 0.02
+          - 0.2
+          step_width_range:
+          - 0.34
+          - 0.4
+          num_steps: 9
+          approach_length: 3.0
+          spawn_x: 1.6
+          base_thickness: 0.4
+          wall_width: 0.15
+          wall_height: 0.5
+      difficulty_range:
+      - 0.0
+      - 1.0
+      add_lights: false
+    env_spacing: 2.5
+    max_init_terrain_level: 9
+    num_envs: 2867
+    debug_vis: false
+  entities:
+    robot:
+      init_state:
+        pos:
+        - 0.0
+        - 0.0
+        - 0.4
+        rot:
+        - 1.0
+        - 0.0
+        - 0.0
+        - 0.0
+        lin_vel:
+        - 0.0
+        - 0.0
+        - 0.0
+        ang_vel:
+        - 0.0
+        - 0.0
+        - 0.0
+        joint_pos:
+          joint_left_leg_1: 0.0
+          joint_left_leg_2: 0.8
+          joint_left_leg_3: -1.5
+          joint_left_leg_4: 0.0
+          joint_right_leg_1: 0.0
+          joint_right_leg_2: 0.8
+          joint_right_leg_3: -1.5
+          joint_right_leg_4: 0.0
+        joint_vel:
+          .*: 0.0
+      spec_fn: mj_lab.robots.tita.stairs.stairs_env_cfg:_zero_collision_margin.<locals>.build
+      articulation:
+        actuators:
+        - target_names_expr:
+          - .*_leg_[12]
+          transmission_type: TransmissionType.JOINT
+          armature: 0.0
+          frictionloss: 0.0
+          viscous_damping: 0.0
+          delay_min_lag: 0
+          delay_max_lag: 4
+          delay_hold_prob: 1.0
+          delay_update_period: 0
+          delay_per_env_phase: true
+          stiffness: 60.0
+          damping: 1.5
+          effort_limit: 60.0
+        - target_names_expr:
+          - .*_leg_3
+          transmission_type: TransmissionType.JOINT
+          armature: 0.0
+          frictionloss: 0.0
+          viscous_damping: 0.0
+          delay_min_lag: 0
+          delay_max_lag: 4
+          delay_hold_prob: 1.0
+          delay_update_period: 0
+          delay_per_env_phase: true
+          stiffness: 92.0
+          damping: 2.3
+          effort_limit: 60.0
+        - target_names_expr:
+          - .*_leg_4
+          transmission_type: TransmissionType.JOINT
+          armature: 0.0
+          frictionloss: 0.0
+          viscous_damping: 0.0
+          delay_min_lag: 0
+          delay_max_lag: 4
+          delay_hold_prob: 1.0
+          delay_update_period: 0
+          delay_per_env_phase: true
+          stiffness: 0.0
+          damping: 0.5
+          effort_limit: 12.0
+        soft_joint_pos_limit_factor: 0.9
+      sort_actuators: false
+      lights: []
+      cameras: []
+      textures: []
+      materials: []
+      meshes: []
+      geoms: []
+      collisions: []
+  sensors:
+  - name: feet
+    primary:
+      mode: body
+      pattern:
+      - left_leg_4
+      - right_leg_4
+      entity: robot
+      exclude: []
+    secondary:
+      mode: body
+      pattern: terrain
+      entity: null
+      exclude: []
+    fields:
+    - found
+    - force
+    reduce: netforce
+    num_slots: 1
+    secondary_policy: first
+    track_air_time: true
+    global_frame: false
+    history_length: 4
+    debug: false
+  - name: knees
+    primary:
+      mode: body
+      pattern:
+      - left_leg_3
+      - right_leg_3
+      entity: robot
+      exclude: []
+    secondary:
+      mode: body
+      pattern: terrain
+      entity: null
+      exclude: []
+    fields:
+    - found
+    - force
+    reduce: netforce
+    num_slots: 1
+    secondary_policy: first
+    track_air_time: true
+    global_frame: false
+    history_length: 4
+    debug: false
+  - name: base
+    primary:
+      mode: body
+      pattern: base_link
+      entity: robot
+      exclude: []
+    secondary:
+      mode: body
+      pattern: terrain
+      entity: null
+      exclude: []
+    fields:
+    - found
+    - force
+    reduce: netforce
+    num_slots: 1
+    secondary_policy: first
+    track_air_time: true
+    global_frame: false
+    history_length: 4
+    debug: false
+  - name: terrain_scan
+    frame:
+      type: body
+      name: base_link
+      entity: robot
+    pattern:
+      x_points:
+      - -0.15
+      - -0.1
+      - -0.05
+      - 0.0
+      - 0.05
+      - 0.1
+      - 0.15
+      - 0.2
+      - 0.25
+      - 0.3
+      - 0.35
+      - 0.4
+      - 0.45
+      - 0.5
+      - 0.55
+      - 0.6
+      y_points:
+      - -0.28
+      - 0.28
+      direction:
+      - 0.0
+      - 0.0
+      - -1.0
+    ray_alignment: yaw
+    max_distance: 3.0
+    exclude_parent_body: true
+    include_geom_groups:
+    - 0
+    debug_vis: false
+    viz:
+      hit_color:
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.8
+      miss_color:
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.4
+      hit_sphere_color:
+      - 0.0
+      - 1.0
+      - 1.0
+      - 1.0
+      hit_sphere_radius: 0.5
+      show_rays: false
+      show_normals: false
+      normal_color:
+      - 1.0
+      - 1.0
+      - 0.0
+      - 1.0
+      normal_length: 5.0
+  - name: wheel_height_scan
+    frame:
+    - type: body
+      name: left_leg_4
+      entity: robot
+    - type: body
+      name: right_leg_4
+      entity: robot
+    pattern:
+      rings:
+      - radius: 0.03
+        num_samples: 4
+      include_center: true
+      direction:
+      - 0.0
+      - 0.0
+      - -1.0
+    ray_alignment: yaw
+    max_distance: 1.5
+    exclude_parent_body: true
+    include_geom_groups:
+    - 0
+    debug_vis: false
+    viz:
+      hit_color:
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.8
+      miss_color:
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.4
+      hit_sphere_color:
+      - 0.0
+      - 1.0
+      - 1.0
+      - 1.0
+      hit_sphere_radius: 0.5
+      show_rays: false
+      show_normals: false
+      normal_color:
+      - 1.0
+      - 1.0
+      - 0.0
+      - 1.0
+      normal_length: 5.0
+    reduction: min
+  extent: null
+  spec_fn: null
+observations:
+  policy:
+    terms:
+      base_ang_vel:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: base_ang_vel
+          critic: false
+        noise:
+          operation: add
+          _tensor_cache: {}
+          n_min: -0.2
+          n_max: 0.2
+        clip:
+        - -100
+        - 100
+        scale: 0.25
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      projected_gravity:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: projected_gravity
+          critic: false
+        noise:
+          operation: add
+          _tensor_cache: {}
+          n_min: -0.05
+          n_max: 0.05
+        clip:
+        - -100
+        - 100
+        scale: 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      velocity_commands:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: velocity_commands
+          critic: false
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale:
+        - 2.0
+        - 2.0
+        - 0.25
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      joint_pos:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: joint_pos
+          critic: false
+        noise:
+          operation: add
+          _tensor_cache: {}
+          n_min: -0.01
+          n_max: 0.01
+        clip:
+        - -100
+        - 100
+        scale: 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      joint_vel:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: joint_vel
+          critic: false
+        noise:
+          operation: add
+          _tensor_cache: {}
+          n_min: -1.5
+          n_max: 1.5
+        clip:
+        - -100
+        - 100
+        scale: 0.05
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      actions:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: actions
+          critic: false
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      wheel_position_error:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: wheel_position_error
+          critic: false
+        noise:
+          operation: add
+          _tensor_cache: {}
+          n_min: -0.005
+          n_max: 0.005
+        clip:
+        - -100
+        - 100
+        scale: 5.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      heading_error:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: heading_error
+          critic: false
+        noise:
+          operation: add
+          _tensor_cache: {}
+          n_min: -0.003
+          n_max: 0.003
+        clip:
+        - -100
+        - 100
+        scale: 2.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      pose_commands:
+        func: mj_lab.robots.tita.roll_pitch_height.flat_env_roll_pitch_height_cfg:pose_observation
+        params:
+          kind: pose_commands
+        noise: null
+        clip: null
+        scale:
+        - 1.0
+        - 1.0
+        - 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+    concatenate_terms: true
+    concatenate_dim: -1
+    enable_corruption: true
+    history_length: null
+    flatten_history_dim: true
+    nan_policy: disabled
+    nan_check_per_term: true
+  critic:
+    terms:
+      base_lin_vel:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: base_lin_vel
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 2.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      base_ang_vel:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: base_ang_vel
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 0.25
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      projected_gravity:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: projected_gravity
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      velocity_commands:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: velocity_commands
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale:
+        - 2.0
+        - 2.0
+        - 0.25
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      joint_pos:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: joint_pos
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      joint_vel:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: joint_vel
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 0.05
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      actions:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: actions
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      wheel_position_error:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: wheel_position_error
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 5.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      heading_drift_error:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: heading_drift_error
+          critic: true
+        noise: null
+        clip:
+        - -3.2
+        - 3.2
+        scale: 2.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      heading_error:
+        func: mj_lab.robots.tita.common.mdp:observation
+        params:
+          kind: heading_error
+          critic: true
+        noise: null
+        clip:
+        - -100
+        - 100
+        scale: 2.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      pose_commands:
+        func: mj_lab.robots.tita.roll_pitch_height.flat_env_roll_pitch_height_cfg:pose_observation
+        params:
+          kind: pose_commands
+        noise: null
+        clip: null
+        scale:
+        - 1.0
+        - 1.0
+        - 1.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      terrain_scan:
+        func: mj_lab.robots.tita.stairs.stairs_mdp:stair_observation
+        params:
+          kind: terrain_scan
+          critic: true
+          sensor_name: terrain_scan
+        noise: null
+        clip:
+        - -2.0
+        - 2.0
+        scale: 2.0
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      wheel_clearance:
+        func: mj_lab.robots.tita.stairs.stairs_mdp:stair_observation
+        params:
+          kind: wheel_clearance
+          critic: true
+          sensor_name: wheel_height_scan
+        noise: null
+        clip:
+        - -10.0
+        - 10.0
+        scale: null
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      foot_contact:
+        func: mj_lab.robots.tita.stairs.stairs_mdp:stair_observation
+        params:
+          kind: foot_contact
+          critic: true
+          sensor_name: feet
+        noise: null
+        clip:
+        - -10.0
+        - 10.0
+        scale: null
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      foot_air_time:
+        func: mj_lab.robots.tita.stairs.stairs_mdp:stair_observation
+        params:
+          kind: foot_air_time
+          critic: true
+          sensor_name: feet
+        noise: null
+        clip:
+        - -10.0
+        - 10.0
+        scale: null
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+      foot_contact_forces:
+        func: mj_lab.robots.tita.stairs.stairs_mdp:stair_observation
+        params:
+          kind: foot_contact_forces
+          critic: true
+          sensor_name: feet
+        noise: null
+        clip:
+        - -10.0
+        - 10.0
+        scale: null
+        delay_min_lag: 0
+        delay_max_lag: 0
+        delay_per_env: true
+        delay_hold_prob: 0.0
+        delay_update_period: 0
+        delay_per_env_phase: true
+        history_length: 0
+        flatten_history_dim: true
+    concatenate_terms: true
+    concatenate_dim: -1
+    enable_corruption: false
+    history_length: null
+    flatten_history_dim: true
+    nan_policy: disabled
+    nan_check_per_term: true
+actions:
+  joint_pos_0:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_left_leg_1
+    scale: 0.25
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+  joint_pos_1:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_left_leg_2
+    scale: 0.25
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+  joint_pos_2:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_left_leg_3
+    scale: 0.25
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+  joint_vel_3:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_left_leg_4
+    scale: 20.0
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+  joint_pos_4:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_right_leg_1
+    scale: 0.25
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+  joint_pos_5:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_right_leg_2
+    scale: 0.25
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+  joint_pos_6:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_right_leg_3
+    scale: 0.25
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+  joint_vel_7:
+    entity_name: robot
+    clip:
+      .*:
+      - -100.0
+      - 100.0
+    transmission_type: TransmissionType.JOINT
+    actuator_names:
+    - joint_right_leg_4
+    scale: 20.0
+    offset: 0.0
+    preserve_order: false
+    use_default_offset: true
+events:
+  physics_material:
+    func: mjlab.envs.mdp.dr.geom:geom_friction
+    params:
+      ranges:
+      - 0.5
+      - 1.3
+    mode: startup
+    interval_range_s: null
+    is_global_time: false
+    min_step_count_between_reset: 0
+  add_base_mass:
+    func: mjlab.envs.mdp.dr.body:body_mass
+    params:
+      ranges:
+      - -0.5
+      - 2.0
+      operation: add
+      asset_cfg:
+        name: robot
+        joint_names: null
+        joint_ids:
+          slice:
+          - null
+          - null
+          - null
+        body_names: base_link
+        body_ids:
+          slice:
+          - null
+          - null
+          - null
+        geom_names: null
+        geom_ids:
+          slice:
+          - null
+          - null
+          - null
+        site_names: null
+        site_ids:
+          slice:
+          - null
+          - null
+          - null
+        actuator_names: null
+        actuator_ids:
+          slice:
+          - null
+          - null
+          - null
+        tendon_names: null
+        tendon_ids:
+          slice:
+          - null
+          - null
+          - null
+        camera_names: null
+        camera_ids:
+          slice:
+          - null
+          - null
+          - null
+        light_names: null
+        light_ids:
+          slice:
+          - null
+          - null
+          - null
+        material_names: null
+        material_ids:
+          slice:
+          - null
+          - null
+          - null
+        texture_names: null
+        texture_ids:
+          slice:
+          - null
+          - null
+          - null
+        pair_names: null
+        pair_ids:
+          slice:
+          - null
+          - null
+          - null
+        preserve_order: false
+    mode: startup
+    interval_range_s: null
+    is_global_time: false
+    min_step_count_between_reset: 0
+  add_base_inertia:
+    func: mj_lab.robots.tita.common.mdp:randomize_inertia
+    params: {}
+    mode: startup
+    interval_range_s: null
+    is_global_time: false
+    min_step_count_between_reset: 0
+  add_base_com:
+    func: mjlab.envs.mdp.dr.body:body_com_offset
+    params:
+      ranges:
+      - -0.015
+      - 0.015
+      operation: add
+      asset_cfg:
+        name: robot
+        joint_names: null
+        joint_ids:
+          slice:
+          - null
+          - null
+          - null
+        body_names: base_link
+        body_ids:
+          slice:
+          - null
+          - null
+          - null
+        geom_names: null
+        geom_ids:
+          slice:
+          - null
+          - null
+          - null
+        site_names: null
+        site_ids:
+          slice:
+          - null
+          - null
+          - null
+        actuator_names: null
+        actuator_ids:
+          slice:
+          - null
+          - null
+          - null
+        tendon_names: null
+        tendon_ids:
+          slice:
+          - null
+          - null
+          - null
+        camera_names: null
+        camera_ids:
+          slice:
+          - null
+          - null
+          - null
+        light_names: null
+        light_ids:
+          slice:
+          - null
+          - null
+          - null
+        material_names: null
+        material_ids:
+          slice:
+          - null
+          - null
+          - null
+        texture_names: null
+        texture_ids:
+          slice:
+          - null
+          - null
+          - null
+        pair_names: null
+        pair_ids:
+          slice:
+          - null
+          - null
+          - null
+        preserve_order: false
+    mode: startup
+    interval_range_s: null
+    is_global_time: false
+    min_step_count_between_reset: 0
+  reset_base:
+    func: mjlab.envs.mdp.events:reset_root_state_uniform
+    params:
+      pose_range:
+        x:
+        - -0.2
+        - 0.2
+        y:
+        - -0.25
+        - 0.25
+        z:
+        - 0.0
+        - 0.02
+        roll:
+        - 0.0
+        - 0.0
+        pitch:
+        - 0.0
+        - 0.0
+        yaw:
+        - -0.08
+        - 0.08
+      velocity_range:
+        x:
+        - 0.0
+        - 0.0
+        y:
+        - 0.0
+        - 0.0
+        z:
+        - 0.0
+        - 0.0
+        roll:
+        - 0.0
+        - 0.0
+        pitch:
+        - 0.0
+        - 0.0
+        yaw:
+        - 0.0
+        - 0.0
+    mode: reset
+    interval_range_s: null
+    is_global_time: false
+    min_step_count_between_reset: 0
+  reset_joints:
+    func: mj_lab.robots.tita.common.mdp:reset_joints
+    params:
+      position_range:
+      - 0.95
+      - 1.05
+    mode: reset
+    interval_range_s: null
+    is_global_time: false
+    min_step_count_between_reset: 0
+  randomize_motors:
+    func: mj_lab.robots.tita.common.mdp:randomize_motors
+    params: {}
+    mode: reset
+    interval_range_s: null
+    is_global_time: false
+    min_step_count_between_reset: 0
+  push_robot:
+    func: mjlab.envs.mdp.events:push_by_setting_velocity
+    params:
+      velocity_range:
+        x:
+        - -0.25
+        - 0.25
+        y:
+        - -0.2
+        - 0.2
+    mode: interval
+    interval_range_s:
+    - 8.0
+    - 12.0
+    is_global_time: false
+    min_step_count_between_reset: 0
+seed: 42
+sim:
+  nconmax: 64
+  njmax: 192
+  contact_sensor_maxmatch: 200
+  broadphase: null
+  broadphase_filter: null
+  ls_parallel: null
+  mujoco:
+    timestep: 0.005
+    integrator: implicitfast
+    impratio: 1.0
+    cone: elliptic
+    jacobian: auto
+    solver: newton
+    iterations: 20
+    tolerance: 1.0e-08
+    ls_iterations: 10
+    ls_tolerance: 0.01
+    ccd_iterations: 50
+    gravity:
+    - 0.0
+    - 0.0
+    - -9.81
+    disableflags: []
+    enableflags: []
+  nan_guard:
+    enabled: false
+    buffer_size: 100
+    output_dir: /tmp/mjlab/nan_dumps
+    max_envs_to_dump: 5
+viewer:
+  origin_type: OriginType.ASSET_ROOT
+  height: 480
+  width: 640
+  enable_reflections: true
+  enable_shadows: true
+  geom_group:
+  - 1
+  - 1
+  - 1
+  - 0
+  - 0
+  - 0
+  site_group:
+  - 1
+  - 1
+  - 1
+  - 0
+  - 0
+  - 0
+  env_idx: 0
+  max_extra_envs: 2
+  reward_bar_max_terms: 20
+  distance: 1.9
+  elevation: -22.0
+  azimuth: 135.0
+  fovy: null
+  lookat:
+  - 0.0
+  - 0.0
+  - 0.0
+  entity_name: robot
+  body_name: null
+episode_length_s: 14.0
+rewards:
+  track_ang_vel_z_exp:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: track_ang_vel_z_exp
+    weight: 1.0
+  dof_torques_l2:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: joint_torques_l2
+    weight: -1.0e-05
+  dof_acc_l2:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: joint_acc_l2
+    weight: -1.5e-07
+  action_rate_l2:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: action_rate_l2
+    weight: -0.015
+  undesired_contacts:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: undesired_contacts
+    weight: -1.0
+  joint_deviation_hip:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: joint_deviation_hip
+    weight: -0.8
+  zero_command_position_drift:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: zero_command_position_drift
+    weight: 1.0
+  zero_command_heading_drift:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: zero_command_heading_drift
+    weight: 1.0
+  track_horiz_vel_coarse:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:track_horiz_vel_exp
+    params:
+      std: 0.4
+    weight: 2.0
+  track_horiz_vel_tight:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:track_horiz_vel_exp
+    params:
+      std: 0.18
+    weight: 1.0
+  forward_stair_progress:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:forward_stair_progress
+    params: {}
+    weight: 1.5
+  lane_and_heading:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:lane_and_heading_hold
+    params: {}
+    weight: 1.0
+  sync_foot_contact:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:sync_foot_contact_penalty
+    params: {}
+    weight: -2.0
+  bilateral_leg_symmetry:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:bilateral_leg_symmetry
+    params: {}
+    weight: -1.5
+  stair_jump_clearance:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:stair_jump_clearance
+    params:
+      require_forward_vel: false
+    weight: 3.0
+  riser_impact_l2:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:riser_horizontal_impact_l2
+    params:
+      force_threshold_n: 45.0
+    weight: -0.25
+  pitch_flat_exp:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:pitch_flat_exp
+    params:
+      sharpness: 25.0
+    weight: 1.2
+  pitch_gravity_l2:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:pitch_gravity_l2
+    params: {}
+    weight: -20.0
+  roll_gravity_l2:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:roll_gravity_l2
+    params: {}
+    weight: -8.0
+  ang_vel_pitch_l2:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: ang_vel_axis_l2
+      axis: 1
+    weight: -0.6
+  ang_vel_roll_l2:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: ang_vel_axis_l2
+      axis: 0
+    weight: -0.1
+  air_wheel_speed_match:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:air_wheel_speed_match_l2
+    params: {}
+    weight: -0.5
+  terrain_envelope_height:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:terrain_envelope_height_l2
+    params:
+      target_height: 0.37
+      command_name: base_pose
+    weight: -6.0
+  excessive_vz_l2:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:excessive_vertical_speed_l2
+    params: {}
+    weight: -0.5
+  termination:
+    func: mj_lab.robots.tita.common.mdp:reward
+    params:
+      kind: termination
+    weight: -20.0
+  flat_airborne:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:flat_airborne_penalty
+    params: {}
+    weight: -1.5
+  riser_contact_lift:
+    func: mj_lab.robots.tita.stairs.contact_lift:RiserContactLift
+    params:
+      force_n: 25.0
+      window_s: 0.3
+      lift_m: 0.2
+    weight: 10.0
+terminations:
+  time_out:
+    func: mj_lab.robots.tita.common.mdp:timeout
+    params: {}
+    time_out: true
+  base_contact:
+    func: mj_lab.robots.tita.common.mdp:illegal_contact
+    params:
+      sensor: base
+    time_out: false
+  knee_contact:
+    func: mj_lab.robots.tita.common.mdp:illegal_contact
+    params:
+      sensor: knees
+      threshold: 1.0
+    time_out: false
+  bad_orientation:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:bad_orientation
+    params:
+      min_cos_tilt: 0.55
+    time_out: false
+commands:
+  base_velocity:
+    resampling_time_range:
+    - 1000000000.0
+    - 1000000000.0
+    debug_vis: false
+    lin_vel_x:
+    - 0.0
+    - 0.85
+    lin_vel_y:
+    - 0.0
+    - 0.0
+    ang_vel_z:
+    - -0.6
+    - 0.6
+    rel_standing_envs: 0.12
+    rel_straight_envs: 0.7
+    ramp_rate: 1.0
+    initial_phase_time: 1.2
+    sensor_bias: true
+    wheel_error_gait_name: null
+    wheel_error_velocity_thresholds:
+    - 0.1
+    - 0.15
+    wheel_error_moving_anchor: true
+    wheel_error_clip_m: 0.3
+    stop_state_after_pose: false
+    climb_lin_vel_x:
+    - 0.55
+    - 0.55
+  base_pose:
+    resampling_time_range:
+    - 1000000000.0
+    - 1000000000.0
+    debug_vis: false
+    roll_range:
+    - 0.0
+    - 0.0
+    pitch_range:
+    - 0.0
+    - 0.0
+    height_range:
+    - 0.32
+    - 0.4
+    nominal_height: 0.37
+    rel_nominal_envs: 0.0
+    ramp_rates:
+    - 0.15
+    - 0.15
+    - 0.02
+    height_target_bands: null
+    height_motion_range: null
+curriculum:
+  stairs_levels:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:stairs_terrain_levels
+    params:
+      promote_dx: 4.6
+      demote_dx: 2.0
+metrics:
+  pitch_abs_deg:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:metric_pitch_deg
+    params: {}
+    per_substep: false
+    reduce: mean
+  pitch_rate_deg_s:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:metric_pitch_rate_deg_s
+    params: {}
+    per_substep: false
+    reduce: mean
+  both_airborne_frac:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:metric_sync_air_fraction
+    params: {}
+    per_substep: false
+    reduce: mean
+  climbed_dx_m:
+    func: mj_lab.robots.tita.stairs.stairs_mdp:metric_climbed_dx
+    params: {}
+    per_substep: false
+    reduce: mean
+recorders: {}
+is_finite_horizon: false
+auto_reset: false
+scale_rewards_by_dt: true
