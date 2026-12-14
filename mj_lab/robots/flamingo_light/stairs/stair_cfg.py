@@ -321,6 +321,34 @@ def randomize_motors_v73(
         motor.set_lags(lags, env_ids)
 
 
+def randomize_mass_and_inertia_v9(
+    env,
+    env_ids,
+    mass_add_range=(3.0, 5.0),
+    link_mass_scale_range=(0.85, 1.15),
+    inertia_scale_range=(0.85, 1.15),
+):
+    """Add real-robot base mass (+3..+5 kg), scale non-base link masses, and scale inertia consistently."""
+    if env_ids is None:
+        env_ids = torch.arange(env.num_envs, device=env.device)
+    robot = env.scene["robot"]
+    ids = robot.indexing.body_ids
+    base_local = robot.body_names.index("base_link")
+
+    default_mass = env.sim.get_default_field("body_mass")[ids]
+    link_scale = torch.empty((len(env_ids), len(ids)), device=env.device).uniform_(*link_mass_scale_range)
+    new_mass = (default_mass.unsqueeze(0) * link_scale).clamp_min(1e-3)
+    dm = torch.empty(len(env_ids), device=env.device).uniform_(*mass_add_range)
+    new_mass[:, base_local] = (default_mass[base_local] + dm).clamp_min(0.5)
+    env.sim.model.body_mass[env_ids[:, None], ids] = new_mass
+
+    default_inertia = env.sim.get_default_field("body_inertia")[ids]
+    mass_ratio = new_mass / default_mass.unsqueeze(0).clamp_min(1e-6)
+    inertia_scale = torch.empty((len(env_ids), len(ids), 1), device=env.device).uniform_(*inertia_scale_range)
+    inertia_scale = inertia_scale * mass_ratio.unsqueeze(-1)
+    env.sim.model.body_inertia[env_ids[:, None], ids] = default_inertia.unsqueeze(0) * inertia_scale
+
+
 def shoulder_trip(env, min_rad: float = SHOULDER_TARGET_LIMITS[0], max_rad: float = SHOULDER_TARGET_LIMITS[1]):
     """Match f4-light-core shoulder E-stop [-0.770, +0.070] rad across all physics substeps."""
     robot = env.scene["robot"]
@@ -721,14 +749,14 @@ def alive_upright(env) -> torch.Tensor:
 
 def heading_deviation_l2(
     env,
-    stair_free_rad: float = 0.24,
-    stair_inner_scale: float = 0.40,
-    stair_outer_scale: float = 5.33,
+    stair_free_rad: float = 0.32,
+    stair_inner_scale: float = 0.0,
+    stair_outer_scale: float = 2.67,
 ) -> torch.Tensor:
-    """Strict 0 deg heading on flat zones; gentle centering inside +-14 deg & strong wall beyond on stairs.
+    """Strict 0 deg heading on flat zones; +-18.3 deg free yaw-pivot & strong wall beyond on stairs.
 
-    At pitch +20 deg, +-12..14 deg yaw already clears the step edge by +5..6 cm; gentle inner
-    centering pulls yaw back to 0 deg after each step so a blind policy does not drift diagonally.
+    Allows the +-15..18 deg yaw pivot needed for 4-bar single-leg step clearance while blocking
+    v7's 35..53 deg sideways crab-walking.
     """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
@@ -1308,16 +1336,20 @@ def configure_stair_terrain(
 
 def _make_common_events(play: bool, stair_reset: bool) -> dict:
     events = {
-        "physics_material": EventTermCfg(func=dr.geom_friction, mode="startup", params={"ranges": (0.55, 1.30)}),
+        "physics_material": EventTermCfg(func=dr.geom_friction, mode="startup", params={"ranges": (0.40, 1.30)}),
         "base_mass_and_inertia": EventTermCfg(
-            func=mdp.randomize_base_mass_and_inertia,
+            func=randomize_mass_and_inertia_v9,
             mode="startup",
-            params={"mass_add_range": (3.0, 5.0), "inertia_scale_range": (0.85, 1.15)},
+            params={
+                "mass_add_range": (3.0, 5.0),
+                "link_mass_scale_range": (0.85, 1.15),
+                "inertia_scale_range": (0.85, 1.15),
+            },
         ),
         "add_base_com": EventTermCfg(
             func=dr.body_ipos,
             mode="startup",
-            params={"ranges": (-0.01, 0.01), "operation": "add", "asset_cfg": SceneEntityCfg("robot", body_names="base_link")},
+            params={"ranges": (-0.02, 0.02), "operation": "add", "asset_cfg": SceneEntityCfg("robot", body_names="base_link")},
         ),
         "reset_base": EventTermCfg(
             func=native.reset_root_state_uniform,
@@ -1353,7 +1385,7 @@ def _make_common_events(play: bool, stair_reset: bool) -> dict:
             func=native.push_by_setting_velocity,
             mode="interval",
             interval_range_s=(8.0, 12.0) if stair_reset else (10.0, 15.0),
-            params={"velocity_range": {"x": (-0.20, 0.20), "y": (-0.15, 0.15)} if stair_reset else {"x": (-0.35, 0.35), "y": (-0.35, 0.35)}},
+            params={"velocity_range": {"x": (-0.20, 0.20), "y": (-0.15, 0.15)} if stair_reset else {"x": (-0.45, 0.45), "y": (-0.45, 0.45)}},
         )
     return events
 
@@ -1441,8 +1473,8 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
             "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
             "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
-            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-5.0, params={"l1_weight": 0.25}),
-            "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-2.5),
+            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-2.5, params={"l1_weight": 0.0}),
+            "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-0.8),
             # 2. Blind contact-triggered single-leg sequential climbing (casters & nose pins free on stairs)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
             "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-12.0),
@@ -1679,7 +1711,7 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
 
 def make_stair_mix_cfgs(
     num_envs: int,
-    flat_fraction: float = 0.30,
+    flat_fraction: float = 0.25,
     play: bool = False,
     **kwargs,
 ) -> dict:
