@@ -736,12 +736,52 @@ def track_horiz_vel_exp(env, std: float = 0.18) -> torch.Tensor:
     return torch.exp(-err_sq / (std * std)) * up
 
 
-def stall_penalty(env, min_vx: float = 0.02) -> torch.Tensor:
-    """Mildly penalize stalling under a forward climb command (net camping rate < 0, but < termination)."""
-    v = mdp.velocity(env)
-    vx = _climb_forward_speed(env)
-    stalled = (v.command[:, 0] > 0.05) & (vx < min_vx)
-    return stalled.float() * mdp.upright(env)
+class ProgressStallPenalty:
+    """Penalize failing to make genuine monotonic +x progress while commanded forward.
+
+    Unlike instantaneous vx < min_vx (which can be dodged by rocking +-1 cm against a riser),
+    this tracks monotonic best_dx and ramps smoothly to 1.0 if best_dx does not advance by
+    at least min_advance_m within grace_s seconds. Zero during standstill (t=0..1.2s) and
+    after clearing the top landing (dx >= max_dx_cap).
+    """
+
+    def __init__(self, cfg, env):
+        del cfg
+        self.best_dx = torch.zeros(env.num_envs, device=env.device)
+        self.stall_s = torch.zeros(env.num_envs, device=env.device)
+        self.initialized = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+
+    def reset(self, env_ids=None):
+        ids = slice(None) if env_ids is None else env_ids
+        self.best_dx[ids] = 0.0
+        self.stall_s[ids] = 0.0
+        self.initialized[ids] = False
+
+    def __call__(
+        self,
+        env,
+        min_advance_m: float = 0.025,
+        grace_s: float = 2.0,
+        ramp_s: float = 1.5,
+        max_dx_cap: float = 5.80,
+    ) -> torch.Tensor:
+        d = mdp.data(env)
+        dx = torch.nan_to_num(d.root_link_pos_w[:, 0] - env.scene.env_origins[:, 0], nan=0.0)
+        climbing = _is_straight_climb(env) & (dx < max_dx_cap)
+        first = ~self.initialized
+        reset_anchor = first | (~climbing)
+        advanced = climbing & (~first) & (dx >= self.best_dx + min_advance_m)
+
+        self.best_dx = torch.where(reset_anchor | advanced, dx, self.best_dx)
+        self.stall_s = torch.where(
+            reset_anchor | advanced,
+            torch.zeros_like(self.stall_s),
+            self.stall_s + env.step_dt,
+        )
+        self.initialized[:] = True
+
+        pen = ((self.stall_s - grace_s) / ramp_s).clamp(0.0, 1.0)
+        return torch.where(climbing & (~first), pen * mdp.upright(env), torch.zeros_like(pen))
 
 
 def alive_upright(env) -> torch.Tensor:
@@ -751,15 +791,14 @@ def alive_upright(env) -> torch.Tensor:
 
 def heading_deviation_l2(
     env,
-    stair_free_rad: float = 0.32,
+    stair_free_rad: float = 0.38,
     stair_inner_scale: float = 0.0,
-    stair_outer_scale: float = 2.0,
+    stair_outer_scale: float = 2.67,
 ) -> torch.Tensor:
-    """Strict 0 deg heading on flat zones; +-18.3 deg free yaw-pivot & strong wall beyond on stairs.
+    """Strict 0 deg heading on flat zones; +-21.8 deg free yaw-pivot & strong wall beyond on stairs.
 
-    With weight=-2.5: flat zones get -2.5*yaw^2 (blocks pre-turning on approach without choking
-    early from-scratch balance), while stairs stay free inside +-18.3 deg for 4-bar single-leg
-    clearance and hit -5.0*excess^2 beyond.
+    Restores v10's proven 4-bar single-leg step clearance while blocking >22 deg crab-walking
+    (-4.0*excess^2 with weight=-1.5).
     """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
@@ -966,12 +1005,12 @@ class SequentialStepProgress:
         has_first = self.first_wheel >= 0
         near_riser = (step_rise > 0.015) | has_first
 
-        # Jump-taint gate: if BOTH wheels AND all casters leave the ground (>= 40 ms) while
+        # Jump-taint gate: if BOTH wheels AND all casters leave the ground (>= 80 ms) while
         # attempting a step, invalidate sequential landing/shaping/promotion credit for this step.
-        # Caster-supported weight transfer (caster_fz >= 3 N) is NOT full_air and stays clean.
+        # Blocks 120-160 ms bunny-hops without false-tainting brief 20-60 ms blind weight transfers.
         full_air = (wheel_fz[:, 0] < 3.0) & (wheel_fz[:, 1] < 3.0) & (caster_fz < 3.0)
         self.full_air_ticks = torch.where(near_riser & full_air, self.full_air_ticks + 1, 0)
-        self.step_jump_tainted = self.step_jump_tainted | (self.full_air_ticks >= 2)
+        self.step_jump_tainted = self.step_jump_tainted | (self.full_air_ticks >= 4)
         both_on_lower = (
             (~has_first)
             & (wheel_fz >= 5.0).all(dim=1)
@@ -1539,7 +1578,16 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             # 1. Velocity tracking (no artificial stall slowdown), monotonic +x progress & anti-camping
             "alive_upright": RewardTermCfg(func=alive_upright, weight=0.25),
             "track_horiz_vel": RewardTermCfg(func=track_horiz_vel_exp, weight=1.5, params={"std": 0.18}),
-            "stall_penalty": RewardTermCfg(func=stall_penalty, weight=-0.50, params={"min_vx": 0.02}),
+            "stall_penalty": RewardTermCfg(
+                func=ProgressStallPenalty,
+                weight=-1.5,
+                params={
+                    "min_advance_m": 0.025,
+                    "grace_s": 2.0,
+                    "ramp_s": 1.5,
+                    "max_dx_cap": round((approach_length - spawn_x) + num_steps * stair_tread_max + 0.6, 2),
+                },
+            ),
             "stair_climb_progress": RewardTermCfg(
                 func=StairClimbProgress,
                 weight=3.0,
@@ -1550,14 +1598,13 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 },
             ),
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
-            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-1.2),
-            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-2.5),
-            "heading_centering_exp": RewardTermCfg(func=heading_centering_exp, weight=0.8, params={"sharpness": 6.0}),
-            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-3.0, params={"l1_weight": 0.0}),
+            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
+            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
+            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-2.5, params={"l1_weight": 0.0}),
             "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-0.8),
-            # 2. Blind contact-triggered single-leg sequential climbing (jump-taint gated; casters & nose pins free)
+            # 2. Blind contact-triggered single-leg sequential climbing (80ms jump-taint; casters & nose pins free)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
-            "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-20.0),
+            "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-15.0),
             "both_wheels_airborne": RewardTermCfg(func=both_wheels_airborne_penalty, weight=-4.0),
             "air_wheel_speed_match": RewardTermCfg(func=air_wheel_speed_match_l2, weight=-0.2),
             # 3. Crisp 2-wheel upright posture on flat zones; free casters & deadzone posture on stairs
@@ -1591,7 +1638,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
             "base_contact": RewardTermCfg(func=flat_zone_base_contact_penalty, weight=-4.0),
             "undesired_contacts": RewardTermCfg(func=mdp.reward, weight=-1.0, params={"kind": "undesired_contacts"}),
-            "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.025, params={"kind": "action_rate_l2"}),
+            "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.020, params={"kind": "action_rate_l2"}),
             "dof_torques_l2": RewardTermCfg(func=mdp.reward, weight=-2e-5, params={"kind": "joint_torques_l2"}),
             "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-2.5e-7, params={"kind": "joint_acc_l2"}),
             "termination": RewardTermCfg(func=mdp.reward, weight=-250.0, params={"kind": "termination"}),
