@@ -83,6 +83,35 @@ python -m mj_lab.scripts.train_residual_mixed500 \
   --steps 50000
 ```
 
+## 플라밍고 라이트 캐스터 계단 학습
+
+`mjlab:flamingo_caster_step`은 8kg 플라밍고 라이트로 높이 5~20cm의 단일 단차를 오르는 SAC++ 태스크입니다. 캐스터 지지, 스윙 바퀴 하중 제거와 들어올리기, 구동륜 순차 안착을 보상합니다.
+
+위 환경 설치 후 저장소 루트에서 SAC++를 추가로 설치합니다. 로봇 모델은 기존 Flamingo 시뮬레이션 번들에서 `assets/flamingo_light_v01_2_2/` 디렉토리를 가져옵니다. 다른 위치에 보관했다면 해당 모델 디렉토리를 `FLAMINGO_ASSET_DIR`로 지정합니다. 모델 디렉토리 안에는 `assets/xml/`과 `assets/mesh/`가 있어야 합니다.
+
+```bash
+uv pip install -e mj_lab/sacpp
+export FLAMINGO_ASSET_DIR=/path/to/flamingo_light_v01_2_2
+export MUJOCO_GL=egl
+
+python -m mj_lab.scripts.flamingo_caster.smoke
+
+# 기존 8kg SAC++ 정책에서 actor와 관측 정규화만 이어받아 학습합니다.
+bash mj_lab/scripts/flamingo_caster/run_high_riser.sh \
+  /path/to/prior_8kg_checkpoint.pt logs/flamingo_high_riser
+```
+
+학습은 384개 환경에서 8,000 벡터 스텝 동안 실행되며, 출력 디렉토리에 체크포인트와 고정 높이 평가 CSV를 저장합니다. GPU가 연결된 Colab에서도 모델과 초기 체크포인트 경로를 지정해 같은 스크립트를 실행할 수 있습니다.
+
+```bash
+python -m mj_lab.scripts.flamingo_caster.evaluate_heights \
+  /path/to/final.pt logs/flamingo_high_riser/evaluation.csv
+
+# 영상 렌더링에는 FFmpeg가 필요합니다. 높이를 생략하면 7개를 모두 렌더링합니다.
+python -m mj_lab.scripts.flamingo_caster.render_rollouts \
+  /path/to/final.pt logs/flamingo_high_riser/videos 10 17.5 20
+```
+
 ## Sim2Sim 실행 예시
 
 기본 대표 체크포인트가 `sim2sim/checkpoints/`에 포함되어 있으며, `sim2sim/config/policies.json`과 `sim2sim/config/stairs_base.json`에 연결되어 있습니다.

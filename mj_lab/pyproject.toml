@@ -24,11 +24,15 @@ packages = [
   "mj_lab",
   "mj_lab.flash_sac",
   "mj_lab.robots",
+  "mj_lab.robots.flamingo_light",
+  "mj_lab.robots.flamingo_light.common",
+  "mj_lab.robots.flamingo_light.stairs",
   "mj_lab.robots.tita",
   "mj_lab.robots.tita.common",
   "mj_lab.robots.tita.residual",
   "mj_lab.robots.tita.roll_pitch_height",
   "mj_lab.robots.tita.stairs",
   "mj_lab.scripts",
+  "mj_lab.scripts.flamingo_caster",
 ]
 package-dir = {mj_lab = "."}

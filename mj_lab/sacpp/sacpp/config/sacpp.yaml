@@ -1,0 +1,28 @@
+# SAC++ preset 'sacpp' (the default, --sacppmh_preset sacpp): the current SAC++ as data.
+#
+# The report preset (sacpp_report.yaml) is applied first; these values then replace its values or the SACPPConfig
+# defaults. A snapshot of sacpp/algorithms/sacpp.py SACPP_PRESET — Python is the authority, and tests/test_sacpp.py
+# checks that this file matches it. Flags given on the command line always override these values. The regime is 4096
+# envs and 4 updates per vector step (FastTD3's IsaacLab task default, config/hyperparams.py) with batch 16384 (below;
+# FastTD3's default is 32768).
+# On Rough terrain add --sacppmh_obsnorm_persistent_reductions 0 (a Triton 3.3 compile bug; see SACPPConfig).
+
+sacppmh:                         # SACPPConfig, flags --sacppmh_<name>
+  num_critics: 5                 # K C51 heads (target = their mean; UBOC off below)
+  shared_layers: 1               # the heads share their first hidden layer (computed once)
+  actor_critic_wgrad: 0          # the actor step reads a detached critic (no wasted weight gradients)
+  target_fp32: 0                 # the target critic runs under bf16 autocast
+  sale: 0                        # no SALE latents, no representation updates
+  noise_repeat_mu: 2.0           # repeated exploration noise, hold n ~ n^-2 ...
+  noise_repeat_max: 16           #   ... up to 16 vector steps
+  head_dims: "1024x512x256"      # per-head widths (first layer shared)
+  raw_dim: 1024                  # raw (s, a) projection
+  actor_dims: "512x256x128"      # actor widths
+  alpha_init: 0.01               # temperature alpha_0 (WarpSAC)
+  target_entropy_per_dim: 0.2149657288787366    # entropy of N(0, 0.3^2) per action dim (WarpSAC's 0.15 until 2026-11-13; A81-A84)
+  uboc_scale: 0.0                # UBOC off: head-mean target (A82, A84; on until 2026-11-13)
+
+fasttd3:                         # FastTD3's own flags
+  gamma: 0.97
+  num_steps: 8                   # n-step return
+  batch_size: 16384              # replay batch (RAL-SACPP A72: same return as 32768, -19.8% per vector step)

@@ -1,0 +1,37 @@
+# SAC++ report preset (--sacppmh_preset report): the technical report's settings as data.
+#
+# A snapshot of sacpp/algorithms/sacpp.py apply_report_preset — Python is the authority, and
+# tests/test_sacpp.py checks that this file matches it. Flags given on the command line always override these
+# values (one-factor tuning). The regime (envs / batch / updates per vector step) is not part of the preset: it comes
+# from the command line (the report: 1024 / 2048 / 2; FastTD3 IsaacLab default: 4096 / 32768 / 4).
+# Values the preset leaves alone (K = 10 heads, 101 atoms on [-5, 5], RMR rho 0.125 / lambda 0.45, encoder [256],
+# latent 128, ...) are SACPPConfig / RepresentationConfig defaults.
+
+sacppmh:                       # SACPPConfig, flags --sacppmh_<name>
+  raw_dim: 256                 # critic raw projection width
+  head_dims: "256,256"         # hidden widths of each of the K heads
+  actor_dims: "256,256"        # ReportActor hidden widths (raw state in)
+  init: orthogonal             # orthogonal weights, zero bias (critic output layer gain 0.01 in every mode)
+  log_std_min: -20.0
+  log_std_max: 2.0
+  alpha_init: 1.0              # temperature alpha_0
+  target_entropy_per_dim: -1.0 # target entropy -d_a
+  alpha_lr: 0.0003
+  rep_target_period: 2         # target-fixed representation Polyak'd every 2 vector steps (policy_update_delay)
+
+fasttd3:                       # FastTD3's own flags
+  tau: 0.005
+  weight_decay: 0.0            # Adam
+  critic_learning_rate: 0.0003
+  actor_learning_rate: 0.0003
+  critic_learning_rate_end: 0.0003   # fixed LR (no cosine decay)
+  actor_learning_rate_end: 0.0003
+  use_grad_norm_clipping: false
+  policy_frequency: 2          # actor every 2 critic updates
+  num_steps: 3                 # tier B (IsaacLab reference): n-step 3
+  buffer_size: "ceil(10_000_000 / num_envs)"   # tier B: 10M transitions in total
+  learning_starts: "ceil(100_000 / num_envs)"  # tier B: 100k transitions of warm-up
+
+td3r:                          # RepresentationConfig, flags --td3r_<name>
+  repr_delay: "num_updates"    # one online representation update per vector step
+  fixed_encoder_update_freq_base: 250   # fixed <- online every 250 vector steps
