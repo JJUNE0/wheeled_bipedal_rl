@@ -751,14 +751,14 @@ def alive_upright(env) -> torch.Tensor:
 
 def heading_deviation_l2(
     env,
-    stair_free_rad: float = 0.38,
+    stair_free_rad: float = 0.32,
     stair_inner_scale: float = 0.0,
-    stair_outer_scale: float = 2.67,
+    stair_outer_scale: float = 1.5,
 ) -> torch.Tensor:
-    """Strict 0 deg heading on flat zones; +-21.8 deg free yaw-pivot & strong wall beyond on stairs.
+    """Strict 0 deg heading on flat zones; +-18.3 deg free yaw-pivot & strong wall beyond on stairs.
 
-    Allows the +-18..22 deg yaw pivot needed for 4-bar single-leg step clearance while blocking
-    v7's 35..53 deg sideways crab-walking.
+    With weight=-4.0: flat zones get -4.0*yaw^2 (blocks pre-turning on approach), while stairs
+    stay free inside +-18.3 deg for 4-bar single-leg clearance and hit -6.0*excess^2 beyond.
     """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
@@ -767,6 +767,20 @@ def heading_deviation_l2(
     stair_pen = stair_inner_scale * yaw_err.square() + stair_outer_scale * excess.square()
     pen = torch.where(on_flat, yaw_err.square(), stair_pen)
     return torch.where(_is_straight_climb(env), pen, torch.zeros_like(pen))
+
+
+def heading_centering_exp(env, sharpness: float = 6.0) -> torch.Tensor:
+    """Positive straight-heading centering bonus gated by forward motion (zero reward when camping).
+
+    Pulls yaw back to 0 deg immediately after each single-leg step pivot without creating a
+    harsh negative reward cliff that could collapse exploration alpha.
+    """
+    d = mdp.data(env)
+    yaw_err = wrap_to_pi(d.heading_w)
+    vx_fwd = d.root_link_lin_vel_w[:, 0].clamp_min(0.0)
+    move_gate = (vx_fwd / 0.12).clamp(0.0, 1.0)
+    score = torch.exp(-sharpness * yaw_err.square()) * move_gate * mdp.upright(env)
+    return torch.where(_is_straight_climb(env), score, torch.zeros_like(score))
 
 
 def ang_vel_z_error_l2(env) -> torch.Tensor:
@@ -907,6 +921,9 @@ class SequentialStepProgress:
         self.reach_peak = torch.zeros((n, 2), device=dev)
         self.contact_steps = torch.zeros((n, 2), dtype=torch.long, device=dev)
         self.steps_cleared = torch.zeros(n, dtype=torch.long, device=dev)
+        self.full_air_ticks = torch.zeros(n, dtype=torch.long, device=dev)
+        self.lower_settle_ticks = torch.zeros(n, dtype=torch.long, device=dev)
+        self.step_jump_tainted = torch.zeros(n, dtype=torch.bool, device=dev)
         self.caster_fz = torch.zeros(n, device=dev)
         self.single_lift_active = torch.zeros(n, dtype=torch.bool, device=dev)
 
@@ -922,6 +939,9 @@ class SequentialStepProgress:
         self.reach_peak[ids] = 0.0
         self.contact_steps[ids] = 0
         self.steps_cleared[ids] = 0
+        self.full_air_ticks[ids] = 0
+        self.lower_settle_ticks[ids] = 0
+        self.step_jump_tainted[ids] = False
         self.caster_fz[ids] = 0.0
         self.single_lift_active[ids] = False
 
@@ -944,6 +964,21 @@ class SequentialStepProgress:
         step_rise = _step_ahead_height(env, max_ahead_idx=12)
         has_first = self.first_wheel >= 0
         near_riser = (step_rise > 0.015) | has_first
+
+        # Jump-taint gate: if BOTH wheels AND all casters leave the ground (>= 40 ms) while
+        # attempting a step, invalidate sequential landing/shaping/promotion credit for this step.
+        # Caster-supported weight transfer (caster_fz >= 3 N) is NOT full_air and stays clean.
+        full_air = (wheel_fz[:, 0] < 3.0) & (wheel_fz[:, 1] < 3.0) & (caster_fz < 3.0)
+        self.full_air_ticks = torch.where(near_riser & full_air, self.full_air_ticks + 1, 0)
+        self.step_jump_tainted = self.step_jump_tainted | (self.full_air_ticks >= 2)
+        both_on_lower = (
+            (~has_first)
+            & (wheel_fz >= 5.0).all(dim=1)
+            & (ground_z <= self.current_tread_z[:, None] + 0.025).all(dim=1)
+        )
+        self.lower_settle_ticks = torch.where(both_on_lower, self.lower_settle_ticks + 1, 0)
+        self.step_jump_tainted = torch.where(self.lower_settle_ticks >= 5, False, self.step_jump_tainted)
+        clean_step = ~self.step_jump_tainted
 
         # Blind tactile cue: wheel, caster, or nose bumps the riser while approaching.
         wheel_hit = _forward_impact_max(env, "feet") >= wheel_force_n
@@ -975,9 +1010,15 @@ class SequentialStepProgress:
         stance = torch.where(has_first[:, None], first_on_upper.flip(dims=(1,)), opp_loaded) & up[:, None]
         shaping_armed = self.contact_armed | has_first
 
-        # 1) Monotonic single-leg vertical lift shaping (post-contact only; no caster requirement).
+        # 1) Monotonic single-leg vertical lift shaping (post-contact, jump-free only).
         single_lift = (
-            active & stance & shaping_armed[:, None] & moving[:, None] & near_riser[:, None] & (wheel_fz < 4.0)
+            active
+            & stance
+            & shaping_armed[:, None]
+            & clean_step[:, None]
+            & moving[:, None]
+            & near_riser[:, None]
+            & (wheel_fz < 4.0)
         )
         rel_lift = ((wheel_bottom_z - self.current_tread_z[:, None]) / expected_rise[:, None]).clamp(0.0, 1.1)
         lift_gain = torch.where(single_lift, (rel_lift - self.lift_peak).clamp_min(0.0), 0.0)
@@ -1023,9 +1064,9 @@ class SequentialStepProgress:
         )
         first_z = ground_z.gather(1, which_first[:, None]).squeeze(1)
 
-        # Credit sequential single-leg landings only (zero bonus for simultaneous two-wheel jumps).
-        first_reward = 2.5 * first_hit.float()
-        complete_reward = 4.0 * second_hit.float()
+        # Credit ONLY jump-free sequential single-leg landings (blocks staggered-landing bunny-hops).
+        first_reward = 2.5 * (first_hit & clean_step).float()
+        complete_reward = 4.0 * (second_hit & clean_step).float()
 
         # If first wheel landed smoothly without a prior hard bump, latch contact_x for the 2nd wheel.
         smooth_arm = first_hit & (~self.contact_armed)
@@ -1036,7 +1077,7 @@ class SequentialStepProgress:
         self.target_tread_z = torch.where(first_hit, first_z, self.target_tread_z)
 
         new_tread_z = torch.where(both_same_tread, ground_z.amin(dim=1), self.target_tread_z)
-        self.steps_cleared = self.steps_cleared + second_hit.long()
+        self.steps_cleared = self.steps_cleared + (second_hit & clean_step).long()
         self.current_tread_z = torch.where(step_done, new_tread_z, self.current_tread_z)
         self.target_tread_z = torch.where(step_done, new_tread_z, self.target_tread_z)
         self.first_wheel = torch.where(step_done, -1, self.first_wheel)
@@ -1045,6 +1086,9 @@ class SequentialStepProgress:
         self.lift_peak = torch.where(step_done[:, None], 0.0, self.lift_peak)
         self.reach_peak = torch.where(step_done[:, None], 0.0, self.reach_peak)
         self.contact_steps = torch.where(step_done[:, None], 0, self.contact_steps)
+        self.full_air_ticks = torch.where(step_done, 0, self.full_air_ticks)
+        self.lower_settle_ticks = torch.where(step_done, 0, self.lower_settle_ticks)
+        self.step_jump_tainted = torch.where(step_done, False, self.step_jump_tainted)
 
         shaping = (1.0 * lift_gain + 0.8 * reach_gain).sum(dim=1)
         return (shaping + first_reward + complete_reward) / env.step_dt
@@ -1477,13 +1521,14 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 },
             ),
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
-            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
-            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
-            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-2.5, params={"l1_weight": 0.0}),
+            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-2.0),
+            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-4.0),
+            "heading_centering_exp": RewardTermCfg(func=heading_centering_exp, weight=0.8, params={"sharpness": 6.0}),
+            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-3.5, params={"l1_weight": 0.0}),
             "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-0.8),
-            # 2. Blind contact-triggered single-leg sequential climbing (casters & nose pins free on stairs)
+            # 2. Blind contact-triggered single-leg sequential climbing (jump-taint gated; casters & nose pins free)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
-            "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-12.0),
+            "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-40.0),
             "both_wheels_airborne": RewardTermCfg(func=both_wheels_airborne_penalty, weight=-4.0),
             "air_wheel_speed_match": RewardTermCfg(func=air_wheel_speed_match_l2, weight=-0.2),
             # 3. Crisp 2-wheel upright posture on flat zones; free casters & deadzone posture on stairs
