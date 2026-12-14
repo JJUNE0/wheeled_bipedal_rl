@@ -751,13 +751,13 @@ def alive_upright(env) -> torch.Tensor:
 
 def heading_deviation_l2(
     env,
-    stair_free_rad: float = 0.32,
+    stair_free_rad: float = 0.38,
     stair_inner_scale: float = 0.0,
     stair_outer_scale: float = 2.67,
 ) -> torch.Tensor:
-    """Strict 0 deg heading on flat zones; +-18.3 deg free yaw-pivot & strong wall beyond on stairs.
+    """Strict 0 deg heading on flat zones; +-21.8 deg free yaw-pivot & strong wall beyond on stairs.
 
-    Allows the +-15..18 deg yaw pivot needed for 4-bar single-leg step clearance while blocking
+    Allows the +-18..22 deg yaw pivot needed for 4-bar single-leg step clearance while blocking
     v7's 35..53 deg sideways crab-walking.
     """
     d = mdp.data(env)
@@ -1338,7 +1338,11 @@ def configure_stair_terrain(
 
 def _make_common_events(play: bool, stair_reset: bool) -> dict:
     events = {
-        "physics_material": EventTermCfg(func=dr.geom_friction, mode="startup", params={"ranges": (0.40, 1.30)}),
+        "physics_material": EventTermCfg(
+            func=dr.geom_friction,
+            mode="startup",
+            params={"ranges": (0.50, 1.30) if stair_reset else (0.40, 1.30)},
+        ),
         "base_mass_and_inertia": EventTermCfg(
             func=randomize_mass_and_inertia_v9,
             mode="startup",
