@@ -320,7 +320,7 @@ class FlamingoStairArgs(MjLabArgs):
     stair_tread_min: float = 0.28
     stair_tread_max: float = 0.38
     stair_max_init_level: int = 3
-    flat_fraction: float = 0.25
+    flat_fraction: float = 0.30
     total_timesteps: int = 100000
     eval_interval: int = 2500
     save_interval: int = 2500
@@ -332,7 +332,7 @@ class FlamingoStairMixArgs(FlamingoStairArgs):
 
     env_name: str = "mjlab:flamingo_stair_mix"
     exp_name: str = "flamingo_v73_stair_mix"
-    flat_fraction: float = 0.25
+    flat_fraction: float = 0.30
 
 
 @dataclass

@@ -719,19 +719,24 @@ def alive_upright(env) -> torch.Tensor:
     return mdp.upright(env)
 
 
-def heading_deviation_l2(env, stair_free_rad: float = 0.50) -> torch.Tensor:
-    """Strict 0 deg heading on flat zones; +-28.6 deg free yaw-pivot deadzone on stairs.
+def heading_deviation_l2(
+    env,
+    stair_free_rad: float = 0.24,
+    stair_inner_scale: float = 0.40,
+    stair_outer_scale: float = 5.33,
+) -> torch.Tensor:
+    """Strict 0 deg heading on flat zones; gentle centering inside +-14 deg & strong wall beyond on stairs.
 
-    Flamingo Light's 4-bar legs retract vertically (no hip-pitch swing), so swinging a lifted
-    wheel past a step edge while the stance wheel stays on the lower floor physically requires
-    +-15..25 deg yaw pivot.
+    At pitch +20 deg, +-12..14 deg yaw already clears the step edge by +5..6 cm; gentle inner
+    centering pulls yaw back to 0 deg after each step so a blind policy does not drift diagonally.
     """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
     on_flat = _is_on_flat_zone(env)
-    stair_excess = (yaw_err.abs() - stair_free_rad).clamp_min(0.0)
-    err = torch.where(on_flat, yaw_err, stair_excess)
-    return torch.where(_is_straight_climb(env), err.square(), torch.zeros_like(err))
+    excess = (yaw_err.abs() - stair_free_rad).clamp_min(0.0)
+    stair_pen = stair_inner_scale * yaw_err.square() + stair_outer_scale * excess.square()
+    pen = torch.where(on_flat, yaw_err.square(), stair_pen)
+    return torch.where(_is_straight_climb(env), pen, torch.zeros_like(pen))
 
 
 def ang_vel_z_error_l2(env) -> torch.Tensor:
@@ -763,10 +768,19 @@ def flat_zone_base_contact_penalty(env, force_threshold: float = 2.0) -> torch.T
     return torch.where(_is_on_flat_zone(env), touching, torch.zeros_like(touching))
 
 
-def lane_deviation_l2(env) -> torch.Tensor:
+def lane_deviation_l2(env, l1_weight: float = 0.25) -> torch.Tensor:
+    """Strong lateral y-centerline penalty (quadratic + L1 so even 10-20 cm sideways drift corrects promptly)."""
     d = mdp.data(env)
     y_err = (d.root_link_pos_w[:, 1] - env.scene.env_origins[:, 1]).abs()
-    return torch.where(_is_straight_climb(env), y_err.square(), torch.zeros_like(y_err))
+    pen = y_err.square() + l1_weight * y_err
+    return torch.where(_is_straight_climb(env), pen, torch.zeros_like(pen))
+
+
+def stair_lateral_vel_l2(env) -> torch.Tensor:
+    """Directly penalize world lateral speed vy_w during straight climb (blocks diagonal crab-walking)."""
+    d = mdp.data(env)
+    vy_sq = d.root_link_lin_vel_w[:, 1].square() * mdp.upright(env)
+    return torch.where(_is_straight_climb(env), vy_sq, torch.zeros_like(vy_sq))
 
 
 def stair_retreat_penalty(env, max_back_vel: float = 0.15) -> torch.Tensor:
@@ -1216,6 +1230,14 @@ def metric_single_lift(env) -> torch.Tensor:
     return env.reward_manager.get_term_cfg("sequential_step_progress").func.single_lift_active.float()
 
 
+def metric_lane_err_m(env) -> torch.Tensor:
+    return (mdp.data(env).root_link_pos_w[:, 1] - env.scene.env_origins[:, 1]).abs()
+
+
+def metric_yaw_abs_deg(env) -> torch.Tensor:
+    return wrap_to_pi(mdp.data(env).heading_w).abs() * (180.0 / math.pi)
+
+
 # ---------------------------------------------------------------------------
 # 6. Terrain Helper & Shared DR / Termination Builders
 # ---------------------------------------------------------------------------
@@ -1398,7 +1420,8 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
             "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
             "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
-            "lane_deviation_l2": RewardTermCfg(func=lane_deviation_l2, weight=-1.5),
+            "lane_deviation_l2": RewardTermCfg(func=lane_deviation_l2, weight=-6.0, params={"l1_weight": 0.25}),
+            "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-2.5),
             # 2. Blind contact-triggered single-leg sequential climbing (casters & nose pins free on stairs)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
             "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-12.0),
@@ -1524,6 +1547,8 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 "steps_cleared": MetricsTermCfg(func=metric_steps_cleared),
                 "caster_fz_n": MetricsTermCfg(func=metric_caster_fz),
                 "single_lift_frac": MetricsTermCfg(func=metric_single_lift),
+                "lane_err_m": MetricsTermCfg(func=metric_lane_err_m),
+                "yaw_abs_deg": MetricsTermCfg(func=metric_yaw_abs_deg),
             },
         )
         self.preview_terrain_level = min(4, stair_levels - 1) if play else min(2, stair_levels - 1)
@@ -1633,7 +1658,7 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
 
 def make_stair_mix_cfgs(
     num_envs: int,
-    flat_fraction: float = 0.25,
+    flat_fraction: float = 0.30,
     play: bool = False,
     **kwargs,
 ) -> dict:
