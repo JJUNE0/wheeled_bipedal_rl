@@ -753,12 +753,13 @@ def heading_deviation_l2(
     env,
     stair_free_rad: float = 0.32,
     stair_inner_scale: float = 0.0,
-    stair_outer_scale: float = 1.5,
+    stair_outer_scale: float = 2.0,
 ) -> torch.Tensor:
     """Strict 0 deg heading on flat zones; +-18.3 deg free yaw-pivot & strong wall beyond on stairs.
 
-    With weight=-4.0: flat zones get -4.0*yaw^2 (blocks pre-turning on approach), while stairs
-    stay free inside +-18.3 deg for 4-bar single-leg clearance and hit -6.0*excess^2 beyond.
+    With weight=-2.5: flat zones get -2.5*yaw^2 (blocks pre-turning on approach without choking
+    early from-scratch balance), while stairs stay free inside +-18.3 deg for 4-bar single-leg
+    clearance and hit -5.0*excess^2 beyond.
     """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
@@ -1549,14 +1550,14 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 },
             ),
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
-            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-2.0),
-            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-4.0),
+            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-1.2),
+            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-2.5),
             "heading_centering_exp": RewardTermCfg(func=heading_centering_exp, weight=0.8, params={"sharpness": 6.0}),
-            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-3.5, params={"l1_weight": 0.0}),
+            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-3.0, params={"l1_weight": 0.0}),
             "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-0.8),
             # 2. Blind contact-triggered single-leg sequential climbing (jump-taint gated; casters & nose pins free)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
-            "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-40.0),
+            "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-20.0),
             "both_wheels_airborne": RewardTermCfg(func=both_wheels_airborne_penalty, weight=-4.0),
             "air_wheel_speed_match": RewardTermCfg(func=air_wheel_speed_match_l2, weight=-0.2),
             # 3. Crisp 2-wheel upright posture on flat zones; free casters & deadzone posture on stairs
@@ -1583,16 +1584,16 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             # 4. Standstill stability (cmd == 0 only)
             "zero_command_position_drift": RewardTermCfg(func=mdp.reward, weight=1.5, params={"kind": "zero_command_position_drift"}),
             "zero_command_heading_drift": RewardTermCfg(func=mdp.reward, weight=1.2, params={"kind": "zero_command_heading_drift"}),
-            "zero_command_stillness": RewardTermCfg(func=zero_command_stillness_exp, weight=1.0, params={"track_shoulder": True}),
-            "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-2.0),
+            "zero_command_stillness": RewardTermCfg(func=zero_command_stillness_exp, weight=2.0, params={"track_shoulder": True}),
+            "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-4.0),
             # 5. Hardware limits, flat-only base protection (nose pins free on stairs) & smoothness
             "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.0),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
             "base_contact": RewardTermCfg(func=flat_zone_base_contact_penalty, weight=-4.0),
             "undesired_contacts": RewardTermCfg(func=mdp.reward, weight=-1.0, params={"kind": "undesired_contacts"}),
-            "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.015, params={"kind": "action_rate_l2"}),
+            "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.025, params={"kind": "action_rate_l2"}),
             "dof_torques_l2": RewardTermCfg(func=mdp.reward, weight=-2e-5, params={"kind": "joint_torques_l2"}),
-            "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-1.5e-7, params={"kind": "joint_acc_l2"}),
+            "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-2.5e-7, params={"kind": "joint_acc_l2"}),
             "termination": RewardTermCfg(func=mdp.reward, weight=-250.0, params={"kind": "termination"}),
         }
 
