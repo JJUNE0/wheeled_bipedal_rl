@@ -32,6 +32,8 @@ class BaseArgs:
     """whether to use wandb"""
     checkpoint_path: str = None
     """the path to the checkpoint file"""
+    warm_start: str = ""
+    """Load model and normalizer weights from a SAC++ checkpoint before filling a new replay buffer."""
     warmstart_actor: str = None
     """path to a checkpoint to warm-start actor + obs normalizers only (fresh critic/rep/replay)"""
     actor_warmup_steps: int = 0
@@ -478,8 +480,6 @@ class Go2BipedalWalkArgs(Go2BipedalStandArgs):
     exp_name: str = "go2_bipedal_walk"
     project: str = "go2_bipedal_walk_sacpp"
     go2_clap: bool = False
-    warm_start: str = ""
-    """Load model and normalizer weights from a SAC++ checkpoint before filling a new replay buffer."""
     quadruped_fraction: float = 0.08
     upright_reset_fraction: float = 0.40
     transition_reset_fraction: float = 0.15

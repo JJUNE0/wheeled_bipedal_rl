@@ -1120,13 +1120,13 @@ def excessive_vertical_speed_l2(env, max_vz: float = 1.2) -> torch.Tensor:
 
 
 def moving_flat_caster_contact(env, always_flat: bool = False, force_threshold: float = 1.0) -> torch.Tensor:
-    """Keep fixed-axis casters off the ground while driving/steering on flat zones; free on stairs."""
+    """Keep fixed-axis casters off the ground on flat zones (both standstill and driving); free on stairs."""
     touching = mdp.contacts(env, "casters") > force_threshold
     any_touch = touching.any(dim=1).float()
     frac_touch = touching.float().mean(dim=1)
     pen = (0.7 * any_touch + 0.3 * frac_touch) * mdp.upright(env)
     on_flat = torch.ones_like(any_touch, dtype=torch.bool) if always_flat else _is_on_flat_zone(env)
-    return torch.where(_is_moving_cmd(env) & on_flat, pen, torch.zeros_like(pen))
+    return torch.where(on_flat, pen, torch.zeros_like(pen))
 
 
 def moving_flat_standing_posture(
@@ -1135,7 +1135,7 @@ def moving_flat_standing_posture(
     target_height: float = NOMINAL_BASE_HEIGHT,
     always_flat: bool = False,
 ) -> torch.Tensor:
-    """Enforce upright 2-wheel posture on flat zones while leaving standstill & stair climbing free."""
+    """Enforce upright 2-wheel posture on flat zones (both standstill and driving); free on stairs."""
     d, up = mdp.data(env), mdp.upright(env)
     joint_names = env.scene["robot"].joint_names
     sh_ids = [joint_names.index(n) for n in SHOULDER_JOINTS]
@@ -1149,11 +1149,11 @@ def moving_flat_standing_posture(
     h_err_sq = ((rel_z - target_height) / 0.10).square()
     pen = (0.6 * sh_err + 0.8 * h_err_sq) * up
     on_flat = torch.ones_like(sh_err, dtype=torch.bool) if always_flat else _is_on_flat_zone(env)
-    return torch.where(_is_moving_cmd(env) & on_flat, pen, torch.zeros_like(pen))
+    return torch.where(on_flat, pen, torch.zeros_like(pen))
 
 
 def zero_command_stillness_exp(
-    env, default_sh: float = DEFAULT_SHOULDER_Q, track_shoulder: bool = False
+    env, default_sh: float = DEFAULT_SHOULDER_Q, track_shoulder: bool = True
 ) -> torch.Tensor:
     d, v, up = mdp.data(env), mdp.velocity(env), mdp.upright(env)
     near_zero = (v.command.abs() <= v.command.new_tensor([0.02, 0.02, 0.03])).all(dim=1)
@@ -1510,7 +1510,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             # 4. Standstill stability (cmd == 0 only)
             "zero_command_position_drift": RewardTermCfg(func=mdp.reward, weight=1.5, params={"kind": "zero_command_position_drift"}),
             "zero_command_heading_drift": RewardTermCfg(func=mdp.reward, weight=1.2, params={"kind": "zero_command_heading_drift"}),
-            "zero_command_stillness": RewardTermCfg(func=zero_command_stillness_exp, weight=1.0, params={"track_shoulder": False}),
+            "zero_command_stillness": RewardTermCfg(func=zero_command_stillness_exp, weight=1.0, params={"track_shoulder": True}),
             "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-2.0),
             # 5. Hardware limits, flat-only base protection (nose pins free on stairs) & smoothness
             "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.0),
@@ -1557,11 +1557,11 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 contact_sensor_maxmatch=200,
             ),
             viewer=ViewerConfig(
-                height=480,
-                width=640,
-                distance=1.75,
-                elevation=-22.0,
-                azimuth=135.0,
+                height=540,
+                width=720,
+                distance=1.55,
+                elevation=-28.0,
+                azimuth=-24.0,
                 origin_type=ViewerConfig.OriginType.ASSET_ROOT,
                 entity_name="robot",
             ),
@@ -1646,7 +1646,11 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
             "zero_command_position_drift": RewardTermCfg(func=mdp.reward, weight=1.5, params={"kind": "zero_command_position_drift"}),
             "zero_command_heading_drift": RewardTermCfg(func=mdp.reward, weight=1.2, params={"kind": "zero_command_heading_drift"}),
             "zero_command_wheel_action": RewardTermCfg(func=mdp.reward, weight=-0.05, params={"kind": "zero_command_wheel_action"}),
-            "zero_command_stillness": RewardTermCfg(func=zero_command_stillness_exp, weight=1.0, params={"default_sh": DEFAULT_SHOULDER_Q}),
+            "zero_command_stillness": RewardTermCfg(
+                func=zero_command_stillness_exp,
+                weight=1.0,
+                params={"default_sh": DEFAULT_SHOULDER_Q, "track_shoulder": True},
+            ),
             "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-2.0),
             "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.0),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
