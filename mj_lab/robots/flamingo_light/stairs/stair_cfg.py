@@ -43,6 +43,7 @@ from mjlab.managers import (
     SceneEntityCfg,
     TerminationTermCfg,
 )
+from mjlab.managers.event_manager import RecomputeLevel, requires_model_fields
 from mjlab.scene import SceneCfg
 from mjlab.sensor import (
     ContactMatch,
@@ -321,6 +322,7 @@ def randomize_motors_v73(
         motor.set_lags(lags, env_ids)
 
 
+@requires_model_fields("body_mass", "body_inertia", recompute=RecomputeLevel.set_const)
 def randomize_mass_and_inertia_v9(
     env,
     env_ids,
