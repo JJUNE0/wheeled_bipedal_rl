@@ -1,0 +1,29 @@
+# Shared MuJoCo model defaults for Flamingo Light v01_2_2 sim2sim playback.
+# Actuator gains, effort limits, obs history, and stair defaults are read from
+# the checkpoint's sibling mjlab_env.yaml when present.
+model:
+  scene_xml: assets/flamingo_light_v01_2_2/assets/xml/flamingo_light_v01_2_2.xml
+  # Effective sliding friction for terrain contacts (training DR: 0.5-1.3).
+  ground_friction: 0.9
+  # Added chassis mass (kg) matching real hardware (~8.7 kg = 5.23 kg XML + 3.5 kg; DR +3..+5 kg).
+  add_base_mass_kg: 3.5
+control:
+  sim_timestep: 0.005
+  decimation: 4
+command:
+  # Simulation command caps; intersected with trained ranges.
+  max_lin_x: 0.65
+  max_lin_y: 0.0
+  max_ang_z: 2.5
+robot:
+  default_shoulder_q: -0.62
+  wheel_radius: 0.076
+  reset_base_pos: [0.0, 0.0, 0.275]
+  reset_base_quat: [1.0, 0.0, 0.0, 0.0]
+  shoulder_kp: 70.0
+  shoulder_kd: 2.0
+  shoulder_effort: 30.0
+  shoulder_action_scale: 0.70
+  wheel_kd: 1.5
+  wheel_effort: 17.0
+  wheel_action_scale: 10.0

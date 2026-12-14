@@ -5,13 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tita-mjlab"
 version = "0.1.0"
-description = "TITA mjlab environments (RPH, stairs, flat torque residual) using FlashSAC"
+description = "TITA, Flamingo Light and Unitree Go2 mjlab environments (FlashSAC / SAC++)"
 requires-python = ">=3.12"
 dependencies = [
   "mjlab==1.6.0",
   "gymnasium",
   "cloudpickle",
   "pyyaml",
+  "tensordict",
+  "tyro",
+  "tqdm",
   "wandb",
   "tensorboard",
   "imageio",
@@ -27,6 +30,7 @@ packages = [
   "mj_lab.robots.flamingo_light",
   "mj_lab.robots.flamingo_light.common",
   "mj_lab.robots.flamingo_light.stairs",
+  "mj_lab.robots.go2",
   "mj_lab.robots.tita",
   "mj_lab.robots.tita.common",
   "mj_lab.robots.tita.residual",
@@ -36,3 +40,6 @@ packages = [
   "mj_lab.scripts.flamingo_caster",
 ]
 package-dir = {mj_lab = "."}
+
+[tool.setuptools.package-data]
+"mj_lab.robots.go2" = ["rear_stand_reference.json"]

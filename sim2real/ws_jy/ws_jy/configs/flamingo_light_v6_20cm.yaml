@@ -1,0 +1,32 @@
+policy:
+  onnx: ../models/flamingo_light_v6_20cm_60000.onnx
+  input_dim: 69
+  control_hz: 50
+  sha256: ddc769da69569757fd75762809801544f437f20b2a6113839a60284df1e15c3c
+  wheel_feedback_max_age_s: 0.04
+
+robot:
+  kp: [70.0, 70.0, 0.0, 0.0]
+  kd: [2.0, 2.0, 1.5, 1.5]
+  torque_limits: [30.0, 30.0, 17.0, 17.0]
+  shoulder_target_limits: [-0.77, 0.07]
+  wait_obs_timeout_ms: 5
+  max_consecutive_obs_misses: 2
+  mcu_sniffer: [/home/cocelo/ws/flamingo_deploy/bin/mcu_sniff, eth1]
+
+command:
+  # Training: forward 0..0.62 m/s, climb 0.40..0.62 m/s, yaw ±0.35 rad/s.
+  lin_vel_x: {trained_range: [0.0, 0.62], min: 0.0, max: 0.55}
+  ang_vel_z: {trained_range: [-0.35, 0.35], min: -0.35, max: 0.35}
+  startup_zero_s: 1.2
+  forward_ramp_mps2: 1.0
+  stop_settle_s: 1.5
+  stick_deadzone: 0.15
+  keyboard_step: 0.05
+  keyboard_step_wz: 0.05
+  joystick_forward_slot: 0
+
+safety:
+  start_max_tilt_rad: 0.35
+  max_tilt_rad: 0.60
+  shoulder_min_rad: -0.77

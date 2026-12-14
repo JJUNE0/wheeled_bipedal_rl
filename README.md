@@ -1,6 +1,6 @@
-# Wheeled Bipedal RL (TITA mjlab + Sim2Sim)
+# Wheeled Bipedal RL
 
-TITA 이륜 이족 로봇용 **mjlab (MuJoCo Warp) + FlashSAC** 학습 코드와 **MuJoCo Sim2Sim** 검증 코드 패키지입니다.
+TITA, Flamingo Light, Unitree Go2의 **mjlab (MuJoCo Warp)** 기반 학습 및 **MuJoCo Sim2Sim** 검증 코드입니다. TITA는 FlashSAC, Flamingo Light는 SAC++, Go2는 SAC++와 보행 비교용 FlashSAC·PPO를 사용합니다.
 
 ## 디렉토리 구조
 
@@ -8,6 +8,9 @@ TITA 이륜 이족 로봇용 **mjlab (MuJoCo Warp) + FlashSAC** 학습 코드와
 wheeled_bipedal_rl/
 ├── mj_lab/
 │   ├── flash_sac/                   # FlashSAC 어댑터(env.py), 러너 설정, runtime, export, vendor(flash_rl)
+│   ├── sacpp/                       # SAC++ 학습기와 기존 테스트
+│   ├── robots/flamingo_light/       # 평지, 계단, 캐스터 지지 태스크
+│   ├── robots/go2/                  # 기립·보행 태스크와 Colab 노트북
 │   ├── checkpoint.py                # 학습/재생 체크포인트 저장 계약
 │   ├── robots/tita/
 │   │   ├── common/                  # TITA 로봇 모델(robot_cfg.py), 공통 MDP
@@ -22,6 +25,7 @@ wheeled_bipedal_rl/
 │       ├── train_residual_mixed_commands.py
 │       ├── train_residual_mixed_finetune.py
 │       └── train_residual_mixed500.py
+├── sim2real/                        # Flamingo Light 실기 실행·설정 및 패리티 검증
 └── sim2sim/
     ├── checkpoint_store.py          # 로컬 체크포인트 레지스트리
     ├── config/policies.json         # 기본 Base / Residual 체크포인트 경로 설정
@@ -83,6 +87,18 @@ python -m mj_lab.scripts.train_residual_mixed500 \
   --steps 50000
 ```
 
+### 4) Unitree Go2 기립·보행
+
+저장소 루트에서 SAC++를 설치한 뒤 기립 또는 보행 스크립트를 실행합니다.
+
+```bash
+uv pip install -e mj_lab/sacpp
+python -m mj_lab.scripts.train_go2_sacpp --seed 42
+python -m mj_lab.scripts.train_go2_walk_sacpp --seed 42
+```
+
+Colab에서는 `python -m mj_lab.scripts.pack_go2_colab`으로 번들을 만든 뒤 [Go2 Colab 노트북](mj_lab/robots/go2/colab_train_go2_sacpp.ipynb)을 사용합니다. 보행 비교용 스크립트는 `train_go2_walk_flashsac`와 `train_go2_walk_ppo`입니다.
+
 ## 플라밍고 라이트 캐스터 계단 학습
 
 `mjlab:flamingo_caster_step`은 8kg 플라밍고 라이트로 높이 5~20cm의 단일 단차를 오르는 SAC++ 태스크입니다. 캐스터 지지, 스윙 바퀴 하중 제거와 들어올리기, 구동륜 순차 안착을 보상합니다.
@@ -131,3 +147,10 @@ python sim2sim/sim2sim_ros2_jazzy/launch/sim2sim.residual.torque.launch.py
 python sim2sim/sim2sim_ros2_jazzy/launch/sim2sim.launch.py \
   --config sim2sim/config/stairs_base.json
 ```
+
+
+### Go2와 Flamingo Light 재생
+
+Go2 기립 정책의 CPU 재생은 `python sim2sim/go2_stand.py /path/to/stand_checkpoint.pt`로 실행합니다. ROS 2 런처에서는 `--robot go2` 또는 `--robot flamingo_light`와 `--ckpt /path/to/policy.pt`를 지정합니다.
+
+Flamingo Light Sim2Sim도 `FLAMINGO_ASSET_DIR`에서 모델을 읽을 수 있습니다. 학습 및 실기 실행에 필요한 Flamingo 메시와 신규 학습 체크포인트는 각각 기존 모델 번들과 학습 결과에서 가져옵니다. 실기 실행 설정은 [sim2real](sim2real/)의 버전별 README를 참고합니다.

@@ -1,0 +1,44 @@
+policy:
+  onnx: ../models/flamingo_light_v73_flatfix_40000.onnx
+  input_dim: 69
+  control_hz: 50
+  sha256: 986955f960b9ab4c1b26e070d55cef62f4e59a9279c6bca6a9c5aee47ee24c72
+  wheel_feedback_max_age_s: 0.04
+
+robot:
+  # v7.3 FlatFix (40k): trained on 35% flat + 65% stairs (12..19 cm) with flamingo_light_v73.xml,
+  # PacketPd firmware gains kp=[90,90,0,0] / kd=[1.5,1.5,1.5,1.5] (measured physical response:
+  # shoulder kp=86.3/kd=1.2/eff=25 Nm, wheel kd=0.92/eff=17 Nm), 15..30 ms pipeline delay DR,
+  # and BrakedShoulderAction predictive shoulder guard inside [-0.77, +0.07] rad.
+  kp: [90.0, 90.0, 0.0, 0.0]
+  kd: [1.5, 1.5, 1.5, 1.5]
+  torque_limits: [36.0, 36.0, 17.0, 17.0]
+  shoulder_target_limits: [-0.77, 0.07]
+  shoulder_action_offset: -0.40
+  shoulder_action_scale: 0.48
+  shoulder_predictive_braking: true
+  wait_obs_timeout_ms: 5
+  max_consecutive_obs_misses: 2
+  mcu_sniffer: [/home/cocelo/ws/flamingo_deploy/bin/mcu_sniff, eth1]
+
+command:
+  # Training: flat [-0.55, 0.60] m/s & yaw [-1.20, 1.20] rad/s; stairs climb [0.40, 0.55] m/s & yaw [-0.35, 0.35] rad/s.
+  lin_vel_x: {trained_range: [-0.55, 0.60], min: -0.40, max: 0.55}
+  ang_vel_z: {trained_range: [-1.20, 1.20], min: -0.60, max: 0.60}
+  startup_zero_s: 1.2
+  forward_ramp_mps2: 1.0
+  yaw_ramp_rads2: 2.0
+  stop_settle_s: 1.5
+  stick_deadzone: 0.15
+  keyboard_step: 0.05
+  keyboard_step_wz: 0.05
+  joystick_forward_slot: 0
+  joystick_yaw_slot: 2
+
+safety:
+  start_max_tilt_rad: 0.35
+  max_tilt_rad: 0.60
+  shoulder_min_rad: -0.77
+
+check:
+  parity_fixture: ../tests/sim_parity.json

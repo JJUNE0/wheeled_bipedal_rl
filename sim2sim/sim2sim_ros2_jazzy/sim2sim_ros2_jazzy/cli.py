@@ -22,10 +22,12 @@ def evidence_directory():
 
 
 def record(result, kind):
-    prefix = evidence_directory() / datetime.now(ZoneInfo('Asia/Seoul')).strftime(f'tita_{kind}_%H%M%S_%f')
+    robot = result.get('robot', 'tita')
+    label = {'flamingo_light': 'Flamingo Light', 'go2': 'Unitree Go2'}.get(robot, 'TITA')
+    prefix = evidence_directory() / datetime.now(ZoneInfo('Asia/Seoul')).strftime(f'{robot}_{kind}_%H%M%S_%f')
     prefix.with_suffix('.json').write_text(json.dumps(result, indent=2) + '\n')
     prefix.with_name(prefix.name + '_summary.md').write_text(
-        f"# TITA {kind}\n\nExecution Domain: VALIDATION_SIM\n\nEvidence Status: {result['evidence_status']}\n\n"
+        f"# {label} {kind}\n\nExecution Domain: VALIDATION_SIM\n\nEvidence Status: {result['evidence_status']}\n\n"
         f"Policy Checkpoint SHA256: {result.get('checkpoint_sha256', 'N/A')}\n\n"
         f"ONNX SHA256: {result.get('onnx_sha256', 'N/A')}\n\n"
         f"Observed metrics / behavior / log summary:\n\n```json\n{json.dumps(result, indent=2)}\n```\n")
@@ -167,12 +169,201 @@ def run_runtime(args):
         print('[VALIDATION_SIM] ' + json.dumps(result), flush=True)
 
 
+def _run_flamingo_cli(args, parser):
+    from .flamingo_light_adapter import (
+        default_flamingo_checkpoint,
+        describe_flamingo_checkpoint,
+        prepare_flamingo_checkpoint,
+        prepared_flamingo_config,
+        run_flamingo_runtime,
+    )
+
+    if args.steps is not None and (args.steps < 1 or not args.headless):
+        parser.error('--steps must be positive and used with --headless')
+    if args.command is not None and (not args.headless or not all(math.isfinite(v) for v in args.command)):
+        parser.error('--command requires --headless and three finite velocity values')
+    if args.stair_height is not None and (not math.isfinite(args.stair_height) or not 0.02 <= args.stair_height <= 0.25):
+        parser.error('--stair-height must be finite and in [0.02, 0.25] metres')
+    if args.stair_width is not None and (not math.isfinite(args.stair_width) or not 0.20 <= args.stair_width <= 1.0):
+        parser.error('--stair-width must be finite and in [0.20, 1.0] metres')
+    if args.stair_steps is not None and args.stair_steps < 1:
+        parser.error('--stair-steps must be >= 1')
+    if args.base_mass_add is not None and (not math.isfinite(args.base_mass_add) or not 0.0 <= args.base_mass_add <= 15.0):
+        parser.error('--base-mass-add must be finite and in [0.0, 15.0] kg')
+    if args.climb_speed is not None and (not math.isfinite(args.climb_speed) or not 0. < args.climb_speed <= 1.5):
+        parser.error('--climb-speed must be finite and in (0, 1.5] m/s')
+    for name in ('max_lin_x', 'max_ang_z'):
+        cap = getattr(args, name)
+        if cap is not None and (not math.isfinite(cap) or cap <= 0.):
+            parser.error(f'--{name.replace("_", "-")} must be finite and positive')
+
+    if args._runtime:
+        run_flamingo_runtime(args, record)
+        return
+
+    try:
+        ckpt_path = default_flamingo_checkpoint() if args.ckpt is None else args.ckpt
+        path, _ = describe_flamingo_checkpoint(ckpt_path)
+    except ValueError as error:
+        parser.error(str(error))
+
+    export_python = args.isaac_python
+    if export_python == parser.get_default('isaac_python'):
+        mjlab_py = Path.home() / 'venvs/tita_mjlab/bin/python'
+        export_python = mjlab_py if mjlab_py.is_file() else Path(sys.executable)
+
+    if args._prepare:
+        cfg_path = prepare_flamingo_checkpoint(path, args.mujoco_python)
+        record(json.loads((cfg_path.parent / 'manifest.json').read_text()), 'policy_export')
+        return
+
+    if not args.headless and not args.prepare_only and not args.auto_climb and not sys.stdin.isatty():
+        parser.error('Viewer keyboard mode requires a terminal; use --headless for a finite run or --auto-climb')
+
+    launch_file = PACKAGE / 'launch/sim2sim.launch.py'
+    config = prepared_flamingo_config(path)
+    if config is None:
+        subprocess.run(
+            [str(export_python), str(launch_file), '--robot', 'flamingo_light',
+             '--ckpt', str(path), '--_prepare', '--mujoco-python', str(args.mujoco_python)],
+            check=True,
+        )
+        config = prepared_flamingo_config(path)
+    if config is None:
+        raise RuntimeError('Flamingo Light export verification did not produce a valid config')
+    print(f'[VALIDATION_SIM] Flamingo Light Checkpoint: {path}\nVerified interface: {config}', flush=True)
+    if args.prepare_only:
+        return
+
+    command = ['/bin/bash', '--noprofile', '--norc', '-c', 'source "$1" || exit; shift; exec "$@"', 'sim2sim',
+               '/opt/ros/jazzy/setup.bash', str(args.mujoco_python), str(launch_file),
+               '--robot', 'flamingo_light', '--ckpt', str(path), '--_runtime', '--_config', str(config)]
+    if args.headless:
+        command += ['--headless', '--steps', str(args.steps or 900)]
+        if args.command is not None:
+            command += ['--command', *map(str, args.command)]
+    command += ['--terrain', args.terrain]
+    if args.stair_height is not None:
+        command += ['--stair-height', str(args.stair_height)]
+    if args.stair_width is not None:
+        command += ['--stair-width', str(args.stair_width)]
+    if args.stair_steps is not None:
+        command += ['--stair-steps', str(args.stair_steps)]
+    if args.base_mass_add is not None:
+        command += ['--base-mass-add', str(args.base_mass_add)]
+    for name in ('max_lin_x', 'max_ang_z'):
+        if getattr(args, name) is not None:
+            command += ['--' + name.replace('_', '-'), str(getattr(args, name))]
+    if args.climb_speed is not None:
+        command += ['--climb-speed', str(args.climb_speed)]
+    if args.auto_climb:
+        command += ['--auto-climb']
+    environment = os.environ.copy()
+    environment.update(ROS_DOMAIN_ID='87', ROS_LOCALHOST_ONLY='1',
+                       ROS_LOG_DIR=str(evidence_directory() / 'sim2sim_ros_logs'), PYTHONDONTWRITEBYTECODE='1')
+    os.execvpe(command[0], command, environment)
+
+
+def _run_go2_cli(args, parser):
+    from .go2_adapter import (
+        default_go2_checkpoint,
+        describe_go2_checkpoint,
+        prepare_go2_checkpoint,
+        prepared_go2_config,
+        run_go2_runtime,
+    )
+
+    if args.steps is not None and (args.steps < 1 or not args.headless):
+        parser.error('--steps must be positive and used with --headless')
+    if args.base_mass_add is not None and (not math.isfinite(args.base_mass_add) or not -4.0 <= args.base_mass_add <= 10.0):
+        parser.error('--base-mass-add for go2 must be finite and in [-4.0, 10.0] kg')
+    if args.delay_ms is not None and (not math.isfinite(args.delay_ms) or not 0.0 <= args.delay_ms <= 60.0):
+        parser.error('--delay-ms must be finite and in [0.0, 60.0] ms')
+    if args.stand_at is not None and (not math.isfinite(args.stand_at) or args.stand_at < 0.0):
+        parser.error('--stand-at must be finite and >= 0.0 seconds')
+    if args.clap_at is not None and (not args.headless or not math.isfinite(args.clap_at) or args.clap_at < 0.0
+                                    or not math.isfinite(args.clap_hold) or args.clap_hold <= 0.0):
+        parser.error('--clap-at requires --headless, a nonnegative start time, and a positive hold time')
+    if args.joystick and (args.stand_at is not None or args.auto_climb or args.clap_at is not None
+                          or args.command is not None):
+        parser.error('--joystick takes stand, velocity and touch requests from the handset')
+
+    if args._runtime:
+        run_go2_runtime(args, record)
+        return
+
+    try:
+        ckpt_path = default_go2_checkpoint() if args.ckpt is None else args.ckpt
+        path, _ = describe_go2_checkpoint(ckpt_path)
+    except ValueError as error:
+        parser.error(str(error))
+
+    export_python = args.isaac_python
+    if export_python == parser.get_default('isaac_python'):
+        mjlab_py = Path.home() / 'venvs/tita_mjlab/bin/python'
+        export_python = mjlab_py if mjlab_py.is_file() else Path(sys.executable)
+
+    if args._prepare:
+        cfg_path = prepare_go2_checkpoint(path, args.mujoco_python)
+        record(json.loads((cfg_path.parent / 'manifest.json').read_text()), 'policy_export')
+        return
+
+    if (not args.headless and not args.prepare_only and not args.auto_climb and not args.joystick
+            and args.stand_at is None and not sys.stdin.isatty()):
+        parser.error('Viewer keyboard mode requires a terminal; use --headless for a finite run or --stand-at')
+
+    launch_file = PACKAGE / 'launch/sim2sim.launch.py'
+    config = prepared_go2_config(path)
+    if config is None:
+        subprocess.run(
+            [str(export_python), str(launch_file), '--robot', 'go2',
+             '--ckpt', str(path), '--_prepare', '--mujoco-python', str(args.mujoco_python)],
+            check=True,
+        )
+        config = prepared_go2_config(path)
+    if config is None:
+        raise RuntimeError('Go2 export verification did not produce a valid config')
+    if args.clap_at is not None and not json.loads(config.read_text())['stand'].get('clap_reference'):
+        parser.error('--clap-at requires a Go2 checkpoint trained with the clap command')
+    print(f'[VALIDATION_SIM] Unitree Go2 Checkpoint: {path}\nVerified interface: {config}', flush=True)
+    if args.prepare_only:
+        return
+
+    command = ['/bin/bash', '--noprofile', '--norc', '-c', 'source "$1" || exit; shift; exec "$@"', 'sim2sim',
+               '/opt/ros/jazzy/setup.bash', str(args.mujoco_python), str(launch_file),
+               '--robot', 'go2', '--ckpt', str(path), '--_runtime', '--_config', str(config)]
+    if args.headless:
+        command += ['--headless', '--steps', str(args.steps or 800)]
+        if args.command is not None:
+            command += ['--command', *map(str, args.command)]
+    if args.base_mass_add is not None:
+        command += ['--base-mass-add', str(args.base_mass_add)]
+    if args.delay_ms is not None:
+        command += ['--delay-ms', str(args.delay_ms)]
+    if args.stand_at is not None:
+        command += ['--stand-at', str(args.stand_at)]
+    if args.no_startup_hold:
+        command += ['--no-startup-hold']
+    if args.joystick:
+        command += ['--joystick']
+    if args.clap_at is not None:
+        command += ['--clap-at', str(args.clap_at), '--clap-hold', str(args.clap_hold)]
+    if args.auto_climb:
+        command += ['--auto-climb']
+    environment = os.environ.copy()
+    environment.update(ROS_DOMAIN_ID='87', ROS_LOCALHOST_ONLY='1',
+                       ROS_LOG_DIR=str(evidence_directory() / 'sim2sim_ros_logs'), PYTHONDONTWRITEBYTECODE='1')
+    os.execvpe(command[0], command, environment)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--robot', choices=('tita', 'flamingo_light', 'go2'), default='tita',
+                        help='Robot adapter: tita (default), flamingo_light, or go2')
     parser.add_argument('--config', type=Path, default=REPO/'sim2sim/config/policies.json',
                         help='Policy selections; relative paths resolve beside this JSON')
     parser.add_argument('--ckpt', type=Path,
-                        help='PPO .pt, FlashSAC actor.pt, or FlashSAC model directory')
+                        help='PPO/FlashSAC checkpoint (tita) or SAC++ .pt checkpoint (flamingo_light)')
     parser.add_argument('--with-torque-residual', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--leg_action_filter', choices=['auto', 'none', 'ma2_legs', 'ma2_notch_legs'], default='auto',
@@ -194,9 +385,24 @@ def main(argv=None):
     parser.add_argument('--pose', type=float, nargs=3, metavar=('ROLL_DEG', 'PITCH_DEG', 'HEIGHT_M'),
                         help='Pose target in degrees/degrees/metres, ramped using the saved training rates')
     parser.add_argument('--stair-height', type=float, metavar='METERS',
-                        help='Override stair step riser height in metres (0.02..0.20) for stair checkpoints')
-    parser.add_argument('--terrain', choices=('auto', 'stairs'), default='auto',
-                        help='auto follows the checkpoint; stairs adds the 9-step staircase to any checkpoint')
+                        help='Override stair step riser height in metres (tita: 0.02..0.20, flamingo_light: 0.02..0.25)')
+    parser.add_argument('--stair-width', type=float, metavar='METERS',
+                        help='Override stair tread depth in metres (flamingo_light, e.g. 0.26..0.38)')
+    parser.add_argument('--stair-steps', type=int, metavar='COUNT',
+                        help='Override number of continuous stair steps (flamingo_light, e.g. 10 or 78)')
+    parser.add_argument('--base-mass-add', type=float, metavar='KG',
+                        help='Override added chassis mass in kg (flamingo_light: default 3.5 kg; go2: -4..+10 kg)')
+    parser.add_argument('--delay-ms', type=float, metavar='MS',
+                        help='Simulated actuator communication delay in ms (go2, e.g. 0..30 ms)')
+    parser.add_argument('--stand-at', type=float, metavar='SEC',
+                        help='Seconds before Go2 rear-stand command automatically activates (default 1.5s in headless)')
+    parser.add_argument('--no-startup-hold', action='store_true',
+                        help='Run the Go2 walk policy from reset, including the pre-stand interval')
+    parser.add_argument('--joystick', action='store_true', help='Control Go2 sim2sim from the Unitree handset relay')
+    parser.add_argument('--clap-at', type=float, metavar='SEC', help='Request Go2 front-foot touch at this headless time')
+    parser.add_argument('--clap-hold', type=float, default=2.0, metavar='SEC', help='Duration of the Go2 front-foot touch request')
+    parser.add_argument('--terrain', choices=('auto', 'stairs', 'flat'), default='auto',
+                        help='auto follows the checkpoint; stairs adds staircase; flat forces flat plane (flamingo_light)')
     parser.add_argument('--climb-speed', type=float, metavar='M_S',
                         help='Forward speed of the c latch and --auto-climb on stairs; default: saved stair range midpoint')
     parser.add_argument('--max-lin-x', '--max-lin-vel', type=float, metavar='M_S',
@@ -217,6 +423,16 @@ def main(argv=None):
     parser.add_argument('--_runtime', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--_config', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.robot == 'flamingo_light':
+        _run_flamingo_cli(args, parser)
+        return
+    if args.robot == 'go2':
+        _run_go2_cli(args, parser)
+        return
+    if args.terrain == 'flat':
+        parser.error('--terrain flat is currently supported with --robot flamingo_light')
+    if any(v is not None for v in (args.stair_width, args.stair_steps, args.base_mass_add)):
+        parser.error('--stair-width, --stair-steps, and --base-mass-add require --robot flamingo_light')
     sys.path.insert(0, str(REPO))
     from sim2sim.checkpoint_store import selection, resolve_checkpoint, register_checkpoint
     if args.ckpt is None:

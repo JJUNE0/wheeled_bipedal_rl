@@ -1,0 +1,161 @@
+<mujoco model="flamingo_light_v01_2_2">
+  <compiler angle="radian" />
+  <option timestep="0.005" iterations="50" solver="Newton" jacobian="dense" integrator="implicitfast" />
+  <default>
+    <default class="visual"><geom contype="0" conaffinity="0" group="2" rgba="0.75 0.78 0.82 1" /></default>
+    <default class="collision"><geom contype="1" conaffinity="2" group="3" condim="4" friction="0.8 0.02 0.01" /></default>
+
+    <default class="joints"><joint damping="0" armature="0.01" actuatorfrclimited="true" actuatorfrcrange="-17 17" solreflimit="0.01 1" solimplimit="0.95 0.99 0.001" /></default>
+    <default class="wheels"><joint damping="0" armature="0.01" actuatorfrclimited="true" actuatorfrcrange="-17 17" /></default>
+    <default class="passive"><joint damping="0" armature="0" /></default>
+    <default class="casters"><joint damping="0.001" armature="0.001" /></default>
+  </default>
+  <asset>
+    <mesh name="base_link_visual_0" file="../mesh/base_link_visual_0.STL" />
+    <mesh name="base_link_visual_1" file="../mesh/base_link_visual_1.STL" />
+    <mesh name="base_link_visual_2" file="../mesh/base_link_visual_2.STL" />
+    <mesh name="base_link_visual_3" file="../mesh/base_link_visual_3.STL" />
+    <mesh name="base_link_collision" file="../mesh/base_link_collision.STL" />
+    <mesh name="left_shoulder_link_visual" file="../mesh/left_shoulder_link_visual.STL" />
+    <mesh name="left_shoulder_link_collision" file="../mesh/left_shoulder_link_collision.STL" />
+    <mesh name="left_leg_link_visual" file="../mesh/left_leg_link_visual.STL" />
+    <mesh name="left_leg_link_collision" file="../mesh/left_leg_link_collision.STL" />
+    <mesh name="left_wheel_link_visual" file="../mesh/left_wheel_link_visual.STL" />
+    <mesh name="right_shoulder_link_visual" file="../mesh/right_shoulder_link_visual.STL" />
+    <mesh name="right_shoulder_link_collision" file="../mesh/right_shoulder_link_collision.STL" />
+    <mesh name="right_leg_link_visual" file="../mesh/right_leg_link_visual.STL" />
+    <mesh name="right_leg_link_collision" file="../mesh/right_leg_link_collision.STL" />
+    <mesh name="right_wheel_link_visual" file="../mesh/right_wheel_link_visual.STL" />
+    <mesh name="left_upper_link_visual" file="../mesh/left_upper_link_visual.STL" />
+    <mesh name="left_upper_link_collision" file="../mesh/left_upper_link_collision.STL" />
+    <mesh name="right_upper_link_visual" file="../mesh/right_upper_link_visual.STL" />
+    <mesh name="right_upper_link_collision" file="../mesh/right_upper_link_collision.STL" />
+    <mesh name="FL_caster_link_visual" file="../mesh/FL_caster_link_visual.STL" />
+    <mesh name="FL_caster_link_collision" file="../mesh/FL_caster_link_collision.STL" />
+    <mesh name="FR_caster_link_visual" file="../mesh/FR_caster_link_visual.STL" />
+    <mesh name="FR_caster_link_collision" file="../mesh/FR_caster_link_collision.STL" />
+    <mesh name="RL_caster_link_visual" file="../mesh/RL_caster_link_visual.STL" />
+    <mesh name="RL_caster_link_collision" file="../mesh/RL_caster_link_collision.STL" />
+    <mesh name="RR_caster_link_visual" file="../mesh/RR_caster_link_visual.STL" />
+    <mesh name="RR_caster_link_collision" file="../mesh/RR_caster_link_collision.STL" />
+  </asset>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true" />
+    <geom name="ground" type="plane" size="100 100 0.1" contype="2" conaffinity="1" condim="4" friction="0.8 0.02 0.01" rgba="0.6 0.6 0.6 1" pos="0 0 -3.0" />
+    <body name="base_link" pos="0 0 0.25" quat="1 0 0 0">
+      <inertial mass="3.13636088" pos="0.00705322204 -0.00119016762 -0.0205271896" quat="0.999940455 0.000794330728 -0.00903247297 -0.00607702555" diaginertia="0.00594830001 0.0121395625 0.0138823511" />
+      <freejoint name="base_free_joint" />
+      <site name="imu" size="0.01" pos="0 0 0" />
+      <geom name="base_link_visual_0" type="mesh" mesh="base_link_visual_0" class="visual" />
+      <geom name="base_link_visual_1" type="mesh" mesh="base_link_visual_1" class="visual" />
+      <geom name="base_link_visual_2" type="mesh" mesh="base_link_visual_2" class="visual" />
+      <geom name="base_link_visual_3" type="mesh" mesh="base_link_visual_3" class="visual" />
+      <geom name="base_link_collision" type="mesh" mesh="base_link_collision" class="collision" />
+      <body name="left_shoulder_link" pos="0 0.097 -0.015192" quat="-2.559715e-06 -2.559724e-06 0.7071081 0.7071055">
+        <inertial mass="0.117891118" pos="0.0572857745 -0.000162643701 0.00767454132" quat="0.99998486 1.01378191e-07 -0.00532307476 -0.0014515589" diaginertia="1.902043e-05 0.000380244397 0.000397348427" />
+        <joint name="left_shoulder_joint" type="hinge" pos="-5.143447e-24 0 -2.081167e-18" axis="-0 -0 1" class="joints" range="-0.75 0" /><site name="left_shoulder_joint_site" pos="-5.143447e-24 0 -2.081167e-18" />
+        <geom name="left_shoulder_link_visual" type="mesh" mesh="left_shoulder_link_visual" class="visual" />
+        <geom name="left_shoulder_link_collision" type="mesh" mesh="left_shoulder_link_collision" class="collision" />
+        <body name="left_leg_link" pos="0.16 -0.0004608584 0.01775" quat="1 0 0 0">
+          <inertial mass="0.197021604" pos="-0.0909333974 -0.00920311641 0.00578587176" quat="0.996587694 8.02861905e-05 0.000195888861 0.0825406834" diaginertia="6.45210384e-05 0.000576714869 0.000634733471" />
+          <joint name="left_leg_joint" type="hinge" pos="9.296158e-09 -1.61835e-09 3.601428e-10" axis="-0 -0 1" class="passive" limited="false" /><site name="left_leg_joint_site" pos="9.296158e-09 -1.61835e-09 3.601428e-10" />
+          <geom name="left_leg_link_visual" type="mesh" mesh="left_leg_link_visual" class="visual" />
+          <geom name="left_leg_link_collision" type="mesh" mesh="left_leg_link_collision" class="collision" />
+          <body name="left_wheel_link" pos="-0.15892 -0.01853899 0.04235001" quat="1 0 0 0">
+            <inertial mass="0.646708488" pos="-1.75114047e-13 1.33476563e-13 0.0136958025" quat="0.707106888 0 0 0.707106769" diaginertia="0.00120110088 0.00120110088 0.00221214723" />
+            <joint name="left_wheel_joint" type="hinge" pos="-6.307488e-09 -6.354022e-09 -4.405461e-09" axis="-0 -0 1" class="wheels" limited="false" /><site name="left_wheel_joint_site" pos="-6.307488e-09 -6.354022e-09 -4.405461e-09" />
+            <geom name="left_wheel_link_visual" type="mesh" mesh="left_wheel_link_visual" class="visual" />
+            <geom name="left_wheel_collision" type="cylinder" size="0.076 0.023" pos="0 0 0.015" quat="1 0 0 0" class="collision" />
+          </body>
+        </body>
+      </body>
+      <body name="right_shoulder_link" pos="0 -0.097 -0.015192" quat="0.7071055 0.707108 0 0">
+        <inertial mass="0.117891118" pos="-0.0572857596 -0.00016736651 0.00757454149" quat="0.999984801 -1.54339232e-05 0.00532305241 0.00142877689" diaginertia="1.902043e-05 0.000380244339 0.000397348427" />
+        <joint name="right_shoulder_joint" type="hinge" pos="0 -1.734723e-18 5.89666e-18" axis="0 5e-08 -1" class="joints" range="-0.75 0" /><site name="right_shoulder_joint_site" pos="0 -1.734723e-18 5.89666e-18" />
+        <geom name="right_shoulder_link_visual" type="mesh" mesh="right_shoulder_link_visual" class="visual" />
+        <geom name="right_shoulder_link_collision" type="mesh" mesh="right_shoulder_link_collision" class="collision" />
+        <body name="right_leg_link" pos="-0.16 -0.0004608596 0.01765" quat="1 0 0 0">
+          <inertial mass="0.183741063" pos="0.0862119272 -0.00845060404 0.00287210615" quat="0.996582747 0.000104936931 2.93573848e-05 -0.0826015025" diaginertia="5.26947624e-05 0.000563122274 0.000612510019" />
+          <joint name="right_leg_joint" type="hinge" pos="1.490116e-08 -3.72246e-10 -1.647483e-09" axis="0 0 -1" class="passive" limited="false" /><site name="right_leg_joint_site" pos="1.490116e-08 -3.72246e-10 -1.647483e-09" />
+          <geom name="right_leg_link_visual" type="mesh" mesh="right_leg_link_visual" class="visual" />
+          <geom name="right_leg_link_collision" type="mesh" mesh="right_leg_link_collision" class="collision" />
+          <body name="right_wheel_link" pos="0.15892 -0.018539 0.04235001" quat="1 0 0 0">
+            <inertial mass="0.646708488" pos="-4.14794067e-15 2.32452946e-16 0.0136958025" quat="0.707106888 0 0 0.707106769" diaginertia="0.00120110088 0.00120110088 0.00221214723" />
+            <joint name="right_wheel_joint" type="hinge" pos="-1.490116e-08 -5.082965e-10 -6.664404e-09" axis="0 0 -1" class="wheels" limited="false" /><site name="right_wheel_joint_site" pos="-1.490116e-08 -5.082965e-10 -6.664404e-09" />
+            <geom name="right_wheel_link_visual" type="mesh" mesh="right_wheel_link_visual" class="visual" />
+            <geom name="right_wheel_collision" type="cylinder" size="0.076 0.023" pos="0 -6.938894e-18 0.015" quat="1 0 0 0" class="collision" />
+          </body>
+        </body>
+      </body>
+      <body name="left_upper_link" pos="-0.017101 0.1041 0.031793" quat="-2.559715e-06 -2.559724e-06 0.7071081 0.7071055">
+        <inertial mass="0.0542159453" pos="0.0824572593 -0.00964580476 0.0025760869" quat="0.984177053 -0.163465574 0.0100798113 -0.0676244646" diaginertia="1.38677979e-06 0.000109596505 0.000110018591" />
+        <joint name="left_upper_joint" type="hinge" pos="6.938894e-18 0 -1.281151e-18" axis="-0 -0 1" class="passive" limited="false" /><site name="left_upper_joint_site" pos="6.938894e-18 0 -1.281151e-18" />
+        <geom name="left_upper_link_visual" type="mesh" mesh="left_upper_link_visual" class="visual" />
+        <geom name="left_upper_link_collision" type="mesh" mesh="left_upper_link_collision" class="collision" />
+      </body>
+      <body name="right_upper_link" pos="-0.017101 -0.1032 0.031793" quat="0.7071055 0.707108 0 0">
+        <inertial mass="0.0542159453" pos="-0.0824572444 -0.0096458029 0.00337608694" quat="0.984176338 -0.163469836 -0.0100800917 0.0676243678" diaginertia="1.38678035e-06 0.000109596498 0.000110018591" />
+        <joint name="right_upper_joint" type="hinge" pos="0 6.938894e-18 6.096665e-18" axis="0 5e-08 -1" class="passive" limited="false" /><site name="right_upper_joint_site" pos="0 6.938894e-18 6.096665e-18" />
+        <geom name="right_upper_link_visual" type="mesh" mesh="right_upper_link_visual" class="visual" />
+        <geom name="right_upper_link_collision" type="mesh" mesh="right_upper_link_collision" class="collision" />
+      </body>
+      <body name="FL_caster_link" pos="0.072 0.08 -0.090192" quat="-2.559715e-06 -2.559724e-06 0.7071081 0.7071055">
+        <inertial mass="0.0189802237" pos="2.77555756e-17 2.77555756e-17 -7.87395184e-05" quat="1 0 0 0" diaginertia="2.06499453e-06 2.06499453e-06 3.21940252e-06" />
+        <joint name="FL_caster_joint" type="hinge" pos="0 1.387779e-17 7.590686e-18" axis="-0 -0 1" class="casters" limited="false" /><site name="FL_caster_joint_site" pos="0 1.387779e-17 7.590686e-18" />
+        <geom name="FL_caster_link_visual" type="mesh" mesh="FL_caster_link_visual" class="visual" />
+        <geom name="FL_caster_link_collision" type="mesh" mesh="FL_caster_link_collision" class="collision" />
+      </body>
+      <body name="FR_caster_link" pos="0.072 -0.08 -0.090192" quat="0.7071055 0.707108 0 0">
+        <inertial mass="0.0189802237" pos="-1.38777878e-17 1.38777878e-17 -7.87395184e-05" quat="1 0 0 0" diaginertia="2.06499453e-06 2.06499453e-06 3.21940252e-06" />
+        <joint name="FR_caster_joint" type="hinge" pos="0 0 7.601274e-18" axis="0 5e-08 -1" class="casters" limited="false" /><site name="FR_caster_joint_site" pos="0 0 7.601274e-18" />
+        <geom name="FR_caster_link_visual" type="mesh" mesh="FR_caster_link_visual" class="visual" />
+        <geom name="FR_caster_link_collision" type="mesh" mesh="FR_caster_link_collision" class="collision" />
+      </body>
+      <body name="RL_caster_link" pos="-0.072 0.08 -0.090192" quat="-2.559715e-06 -2.559724e-06 0.7071081 0.7071055">
+        <inertial mass="0.0189802237" pos="1.38777878e-17 1.38777878e-17 -7.87395184e-05" quat="1 0 0 0" diaginertia="2.06499453e-06 2.06499453e-06 3.21940252e-06" />
+        <joint name="RL_caster_joint" type="hinge" pos="0 0 2.526699e-18" axis="-0 -0 1" class="casters" limited="false" /><site name="RL_caster_joint_site" pos="0 0 2.526699e-18" />
+        <geom name="RL_caster_link_visual" type="mesh" mesh="RL_caster_link_visual" class="visual" />
+        <geom name="RL_caster_link_collision" type="mesh" mesh="RL_caster_link_collision" class="collision" />
+      </body>
+      <body name="RR_caster_link" pos="-0.072 -0.08 -0.090192" quat="0.7071055 0.707108 0 0">
+        <inertial mass="0.0189802237" pos="-1.38777878e-17 1.38777878e-17 -7.87395184e-05" quat="1 0 0 0" diaginertia="2.06499453e-06 2.06499453e-06 3.21940252e-06" />
+        <joint name="RR_caster_joint" type="hinge" pos="0 0 7.601274e-18" axis="0 5e-08 -1" class="casters" limited="false" /><site name="RR_caster_joint_site" pos="0 0 7.601274e-18" />
+        <geom name="RR_caster_link_visual" type="mesh" mesh="RR_caster_link_visual" class="visual" />
+        <geom name="RR_caster_link_collision" type="mesh" mesh="RR_caster_link_collision" class="collision" />
+      </body>
+    <site name="heightmap_site_0_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_0_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_1_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_2_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_3_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_4_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_5_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_6_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_0" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_1" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_2" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_3" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_4" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_5" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_6" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_7" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /><site name="heightmap_site_7_8" type="sphere" size="0.0000001" pos="0 0 -1" rgba="0 1 0 0.0000001" group="0" /></body>
+  <geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_0" type="box" pos="0.0 3.7585995116506217 0.3330589744663058" size="4.0 0.2414004883493782 0.3330589744663058" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_1" type="box" pos="0.0 -3.7585995116506217 0.3330589744663058" size="4.0 0.2414004883493782 0.3330589744663058" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_2" type="box" pos="3.7585995116506217 0.0 0.3330589744663058" size="0.2414004883493782 3.517199023301244 0.3330589744663058" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_3" type="box" pos="-3.7585995116506217 0.0 0.3330589744663058" size="0.2414004883493782 3.517199023301244 0.3330589744663058" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_4" type="box" pos="0.0 3.2757985349518655 0.28547912097111927" size="3.517199023301244 0.2414004883493782 0.28547912097111927" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_5" type="box" pos="0.0 -3.2757985349518655 0.28547912097111927" size="3.517199023301244 0.2414004883493782 0.28547912097111927" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_6" type="box" pos="3.2757985349518655 0.0 0.28547912097111927" size="0.2414004883493782 3.0343980466024876 0.28547912097111927" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_7" type="box" pos="-3.2757985349518655 0.0 0.28547912097111927" size="0.2414004883493782 3.0343980466024876 0.28547912097111927" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_8" type="box" pos="0.0 2.7929975582531092 0.2378992674759327" size="3.034398046602487 0.2414004883493782 0.2378992674759327" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_9" type="box" pos="0.0 -2.7929975582531092 0.2378992674759327" size="3.034398046602487 0.2414004883493782 0.2378992674759327" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_10" type="box" pos="2.7929975582531092 0.0 0.2378992674759327" size="0.2414004883493782 2.551597069903731 0.2378992674759327" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_11" type="box" pos="-2.7929975582531092 0.0 0.2378992674759327" size="0.2414004883493782 2.551597069903731 0.2378992674759327" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_12" type="box" pos="0.0 2.3101965815543526 0.19031941398074614" size="2.551597069903731 0.2414004883493782 0.19031941398074617" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_13" type="box" pos="0.0 -2.3101965815543526 0.19031941398074614" size="2.551597069903731 0.2414004883493782 0.19031941398074617" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_14" type="box" pos="2.3101965815543526 0.0 0.19031941398074614" size="0.2414004883493782 2.0687960932049747 0.19031941398074617" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_15" type="box" pos="-2.3101965815543526 0.0 0.19031941398074614" size="0.2414004883493782 2.0687960932049747 0.19031941398074617" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_16" type="box" pos="0.0 1.8273956048555964 0.14273956048555958" size="2.0687960932049743 0.2414004883493782 0.14273956048555964" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_17" type="box" pos="0.0 -1.8273956048555964 0.14273956048555958" size="2.0687960932049743 0.2414004883493782 0.14273956048555964" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_18" type="box" pos="1.8273956048555964 0.0 0.14273956048555958" size="0.2414004883493782 1.5859951165062178 0.14273956048555964" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_19" type="box" pos="-1.8273956048555964 0.0 0.14273956048555958" size="0.2414004883493782 1.5859951165062178 0.14273956048555964" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_20" type="box" pos="0.0 1.3445946281568397 0.09515970699037302" size="1.585995116506218 0.2414004883493782 0.09515970699037307" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_21" type="box" pos="0.0 -1.3445946281568397 0.09515970699037302" size="1.585995116506218 0.2414004883493782 0.09515970699037307" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_22" type="box" pos="1.3445946281568397 0.0 0.09515970699037302" size="0.2414004883493782 1.1031941398074616 0.09515970699037307" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_23" type="box" pos="-1.3445946281568397 0.0 0.09515970699037302" size="0.2414004883493782 1.1031941398074616 0.09515970699037307" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_24" type="box" pos="0.0 0.8617936514580835 0.047579853495186564" size="1.1031941398074618 0.2414004883493782 0.047579853495186564" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_25" type="box" pos="0.0 -0.8617936514580835 0.047579853495186564" size="1.1031941398074618 0.2414004883493782 0.047579853495186564" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_26" type="box" pos="0.8617936514580835 0.0 0.047579853495186564" size="0.2414004883493782 0.6203931631087054 0.047579853495186564" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_27" type="box" pos="-0.8617936514580835 0.0 0.047579853495186564" size="0.2414004883493782 0.6203931631087054 0.047579853495186564" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_28" type="box" pos="0.0 0.0 -0.04757985349518654" size="0.6203931631087052 0.6203931631087052 0.04757985349518654" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_29" type="box" pos="0.0 4.5 0.7136978024277981" size="5.0 0.5 0.04757985349518654" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_30" type="box" pos="4.5 0.0 0.7136978024277981" size="0.5 4.0 0.04757985349518654" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_31" type="box" pos="0.0 -4.5 0.7136978024277981" size="5.0 0.5 0.04757985349518654" /><geom friction="0.8 0.02 0.01" condim="4" contype="2" conaffinity="1" name="stairbox_lift_r0c0_32" type="box" pos="-4.5 0.0 0.7136978024277981" size="0.5 4.0 0.04757985349518654" /></worldbody>
+  <equality>
+    <connect name="left_four_bar" body1="left_leg_link" body2="left_upper_link" anchor="0.01561 0.02562 0" solimp="0.99 0.999 0.001 0.5 2" solref="0.02 1" />
+    <connect name="right_four_bar" body1="right_leg_link" body2="right_upper_link" anchor="-0.01561 0.02562 0" solimp="0.99 0.999 0.001 0.5 2" solref="0.02 1" />
+  </equality>
+  <contact>
+    <exclude body1="left_leg_link" body2="left_upper_link" />
+    <exclude body1="right_leg_link" body2="right_upper_link" />
+    <exclude body1="left_wheel_link" body2="left_leg_link" />
+    <exclude body1="right_wheel_link" body2="right_leg_link" />
+    <exclude body1="left_shoulder_link" body2="left_leg_link" />
+    <exclude body1="right_shoulder_link" body2="right_leg_link" />
+    <exclude body1="base_link" body2="left_leg_link" />
+    <exclude body1="base_link" body2="right_leg_link" />
+    <exclude body1="base_link" body2="left_upper_link" />
+    <exclude body1="base_link" body2="right_upper_link" />
+    <exclude body1="base_link" body2="FL_caster_link" />
+    <exclude body1="base_link" body2="FR_caster_link" />
+    <exclude body1="base_link" body2="RL_caster_link" />
+    <exclude body1="base_link" body2="RR_caster_link" />
+  </contact>
+  <actuator>
+    <motor joint="left_shoulder_joint" name="left_shoulder_motor" ctrllimited="true" ctrlrange="-17 17" />
+    <motor joint="right_shoulder_joint" name="right_shoulder_motor" ctrllimited="true" ctrlrange="-17 17" />
+    <motor joint="left_wheel_joint" name="left_wheel_motor" ctrllimited="true" ctrlrange="-17 17" />
+    <motor joint="right_wheel_joint" name="right_wheel_motor" ctrllimited="true" ctrlrange="-17 17" />
+  </actuator>
+  <sensor>
+    <framequat name="orientation" objtype="site" objname="imu" />
+    <framepos name="position" objtype="site" objname="imu" />
+    <gyro name="angular-velocity" site="imu" />
+    <velocimeter name="linear-velocity" site="imu" />
+    <accelerometer name="linear-acceleration" site="imu" />
+  </sensor>
+</mujoco>

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.omc/
+.claude/
+*.egg-info/
+build/
+dist/
+models/
+runs/
+outputs/
+wandb/
+*.pt
+*.mc
