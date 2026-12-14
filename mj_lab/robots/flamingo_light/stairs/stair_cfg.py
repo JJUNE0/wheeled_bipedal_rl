@@ -688,8 +688,8 @@ def _moving_progress_gate(env) -> torch.Tensor:
     return torch.where(moving_cmd, gate, torch.ones_like(gate))
 
 
-def staged_climb_vel_l2(env, riser_target_vx: float = 0.08) -> torch.Tensor:
-    """Negative velocity tracking error (zero camping reward) that slows down near risers during stepping."""
+def staged_climb_vel_exp(env, std: float = 0.16, riser_target_vx: float = 0.08) -> torch.Tensor:
+    """Positive velocity tracking while moving (zero when stalled under a forward command)."""
     d, v, up = mdp.data(env), mdp.velocity(env), mdp.upright(env)
     straight = _is_straight_climb(env)
     yaw = d.heading_w
@@ -705,7 +705,24 @@ def staged_climb_vel_l2(env, riser_target_vx: float = 0.08) -> torch.Tensor:
 
     cmd_vx = v.command[:, 0]
     target_vx = torch.where(stepping & (cmd_vx > 0.02), cmd_vx.clamp_max(riser_target_vx), cmd_vx)
-    return ((target_vx - vx).square() + (v.command[:, 1] - vy).square()) * up
+    err_sq = (target_vx - vx).square() + (v.command[:, 1] - vy).square()
+    # Gate out standing still when commanded forward so the policy cannot camp at riser #1.
+    moving_or_stop_cmd = (cmd_vx <= 0.02) | (vx > 0.025) | prog.caster_lift_active
+    return torch.where(moving_or_stop_cmd, torch.exp(-err_sq / (std * std)) * up, torch.zeros_like(up))
+
+
+def stall_penalty(env, min_vx: float = 0.02) -> torch.Tensor:
+    """Penalize stalling still under a forward climb command when not actively lifting a wheel."""
+    v = mdp.velocity(env)
+    prog = env.reward_manager.get_term_cfg("caster_stair_progress").func
+    vx = _climb_forward_speed(env)
+    stalled = (v.command[:, 0] > 0.05) & (vx < min_vx) & (~prog.caster_lift_active)
+    return stalled.float() * mdp.upright(env)
+
+
+def alive_upright(env) -> torch.Tensor:
+    """Small upright survival reward (prevents early suicide without enabling passive camping)."""
+    return mdp.upright(env)
 
 
 def heading_deviation_l2(env) -> torch.Tensor:
@@ -1342,12 +1359,14 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
         )
 
         rewards = {
-            # 1. Negative tracking errors (zero passive camping!) + monotonic +x climb progress
-            "staged_climb_vel_l2": RewardTermCfg(
-                func=staged_climb_vel_l2,
-                weight=-2.0,
-                params={"riser_target_vx": 0.08},
+            # 1. Anti-suicide survival + staged forward velocity (zero when stalled) + monotonic +x progress
+            "alive_upright": RewardTermCfg(func=alive_upright, weight=0.35),
+            "staged_climb_vel": RewardTermCfg(
+                func=staged_climb_vel_exp,
+                weight=0.65,
+                params={"std": 0.16, "riser_target_vx": 0.08},
             ),
+            "stall_penalty": RewardTermCfg(func=stall_penalty, weight=-1.0, params={"min_vx": 0.02}),
             "stair_climb_progress": RewardTermCfg(
                 func=StairClimbProgress,
                 weight=3.0,
@@ -1390,7 +1409,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.015, params={"kind": "action_rate_l2"}),
             "dof_torques_l2": RewardTermCfg(func=mdp.reward, weight=-2e-5, params={"kind": "joint_torques_l2"}),
             "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-1.5e-7, params={"kind": "joint_acc_l2"}),
-            "termination": RewardTermCfg(func=mdp.reward, weight=-20.0, params={"kind": "termination"}),
+            "termination": RewardTermCfg(func=mdp.reward, weight=-200.0, params={"kind": "termination"}),
         }
 
         super().__init__(
