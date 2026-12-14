@@ -601,12 +601,12 @@ def make_mjlab_env(args, device: str):
         )
         stair_kwargs = dict(
             num_steps=getattr(args, "stair_num_steps", 10),
-            stair_levels=getattr(args, "stair_levels", 10),
-            stair_min_height=0.04 if getattr(args, "stair_min_height", None) is None else float(args.stair_min_height),
+            stair_levels=getattr(args, "stair_levels", 8),
+            stair_min_height=0.06 if getattr(args, "stair_min_height", None) is None else float(args.stair_min_height),
             stair_max_height=getattr(args, "stair_max_height", 0.20),
             stair_tread_min=getattr(args, "stair_tread_min", 0.28),
             stair_tread_max=getattr(args, "stair_tread_max", 0.38),
-            stair_max_init_level=getattr(args, "stair_max_init_level", 2),
+            stair_max_init_level=getattr(args, "stair_max_init_level", 3),
             **hw_kwargs,
         )
         if task == "flamingo_stair":

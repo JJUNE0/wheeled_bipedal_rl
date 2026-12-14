@@ -314,12 +314,12 @@ class FlamingoStairArgs(MjLabArgs):
     wheel_kd: float = 0.92
     wheel_effort: float = 17.0
     stair_num_steps: int = 10
-    stair_levels: int = 10
-    stair_min_height: float | None = 0.04
+    stair_levels: int = 8
+    stair_min_height: float | None = 0.06
     stair_max_height: float = 0.20
     stair_tread_min: float = 0.28
     stair_tread_max: float = 0.38
-    stair_max_init_level: int = 2
+    stair_max_init_level: int = 3
     flat_fraction: float = 0.2
     total_timesteps: int = 100000
     eval_interval: int = 2500

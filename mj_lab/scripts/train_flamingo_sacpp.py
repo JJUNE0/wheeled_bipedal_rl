@@ -38,7 +38,7 @@ def _has_flag(argv: list[str], name: str) -> bool:
 
 def _inject_defaults(argv: list[str]) -> list[str]:
     defaults = [
-        ("env_name", "mjlab:flamingo_stair_mix"),
+        ("env_name", "mjlab:flamingo_stair"),
         ("gamma", "0.99"),
         ("num_steps", "5"),
         ("num_envs", "4096"),
