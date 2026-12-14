@@ -12,8 +12,9 @@ Hardware & deployment contract (matches sim2real/ws_jy_v73 + front nose pins res
   with sim2real/ws_jy_v73/policy_v6.py (DEFAULT_SHOULDER = -0.62).
 - Critic obs (75-dim): privileged state + 2x16 terrain_scan + wheel_clearance +
   foot contact/air/forces + 4-caster upward normal loads.
-- Climbing strategy: multi-step ascending stairs (default 10 steps, 4..20 cm) with
-  order-agnostic caster-supported sequential wheel stepping (no bunny-hop symmetry lock).
+- Climbing strategy: multi-step ascending stairs (default 10 steps, 6..20 cm) with
+  upright flat approach, blind riser-contact triggered single-leg sequential stepping,
+  and penalty-free natural caster support on stairs (no forced caster state machine).
 """
 
 from __future__ import annotations
@@ -671,13 +672,17 @@ def _step_ahead_height(env, sensor_name: str = "terrain_scan", max_ahead_idx: in
 
 
 def _is_on_flat_zone(env) -> torch.Tensor:
-    """True on flat approach & top landing; False from first riser proximity through all stair treads."""
+    """True on flat approach & top landing; False from riser proximity/contact through all stair treads."""
     _, hit_z = _scan_hit_z(env, "terrain_scan")
     under_z = hit_z.reshape(env.num_envs, 2, 16)[:, :, :4].amin(dim=(1, 2))
     elevated = (under_z - env.scene.env_origins[:, 2]) > 0.02
     rise_touch = _step_ahead_height(env, max_ahead_idx=7) > 0.012   # <= +0.15 m ahead
     rise_tread = _step_ahead_height(env, max_ahead_idx=14) > 0.012  # <= +0.50 m ahead
-    return ~(rise_touch | (elevated & rise_tread))
+    climbing = torch.zeros_like(rise_touch)
+    if "sequential_step_progress" in env.reward_manager._term_names:
+        prog = env.reward_manager.get_term_cfg("sequential_step_progress").func
+        climbing = prog.contact_armed | (prog.first_wheel >= 0)
+    return ~(rise_touch | climbing | (elevated & rise_tread))
 
 
 def _moving_progress_gate(env) -> torch.Tensor:
@@ -688,8 +693,8 @@ def _moving_progress_gate(env) -> torch.Tensor:
     return torch.where(moving_cmd, gate, torch.ones_like(gate))
 
 
-def staged_climb_vel_exp(env, std: float = 0.16, riser_target_vx: float = 0.08) -> torch.Tensor:
-    """Positive velocity tracking while moving (zero when stalled under a forward command)."""
+def track_horiz_vel_exp(env, std: float = 0.18) -> torch.Tensor:
+    """Horizontal velocity tracking without artificial stall-speed slowdown (prevents camping)."""
     d, v, up = mdp.data(env), mdp.velocity(env), mdp.upright(env)
     straight = _is_straight_climb(env)
     yaw = d.heading_w
@@ -697,26 +702,15 @@ def staged_climb_vel_exp(env, std: float = 0.16, riser_target_vx: float = 0.08) 
     vy_b = -yaw.sin() * d.root_link_lin_vel_w[:, 0] + yaw.cos() * d.root_link_lin_vel_w[:, 1]
     vx = torch.where(straight, d.root_link_lin_vel_w[:, 0], vx_b)
     vy = torch.where(straight, d.root_link_lin_vel_w[:, 1], vy_b)
-
-    prog = env.reward_manager.get_term_cfg("caster_stair_progress").func
-    wheel_fz = (-torch.nan_to_num(env.scene["feet"].data.force[..., 2], nan=0.0)).clamp_min(0.0)
-    near_riser = (_step_ahead_height(env, max_ahead_idx=12) > 0.015) | (prog.first_wheel >= 0)
-    stepping = near_riser & ((prog.upper_caster_fz >= 5.0) | (wheel_fz.amin(dim=1) < 4.0) | (prog.first_wheel >= 0))
-
-    cmd_vx = v.command[:, 0]
-    target_vx = torch.where(stepping & (cmd_vx > 0.02), cmd_vx.clamp_max(riser_target_vx), cmd_vx)
-    err_sq = (target_vx - vx).square() + (v.command[:, 1] - vy).square()
-    # Gate out standing still when commanded forward so the policy cannot camp at riser #1.
-    moving_or_stop_cmd = (cmd_vx <= 0.02) | (vx > 0.025) | prog.caster_lift_active
-    return torch.where(moving_or_stop_cmd, torch.exp(-err_sq / (std * std)) * up, torch.zeros_like(up))
+    err_sq = (v.command[:, 0] - vx).square() + (v.command[:, 1] - vy).square()
+    return torch.exp(-err_sq / (std * std)) * up
 
 
 def stall_penalty(env, min_vx: float = 0.02) -> torch.Tensor:
-    """Penalize stalling still under a forward climb command when not actively lifting a wheel."""
+    """Mildly penalize stalling under a forward climb command (net camping rate < 0, but < termination)."""
     v = mdp.velocity(env)
-    prog = env.reward_manager.get_term_cfg("caster_stair_progress").func
     vx = _climb_forward_speed(env)
-    stalled = (v.command[:, 0] > 0.05) & (vx < min_vx) & (~prog.caster_lift_active)
+    stalled = (v.command[:, 0] > 0.05) & (vx < min_vx)
     return stalled.float() * mdp.upright(env)
 
 
@@ -738,13 +732,19 @@ def ang_vel_z_error_l2(env) -> torch.Tensor:
     return (v.command[:, 2] - d.root_link_ang_vel_b[:, 2]).square() * mdp.upright(env)
 
 
-def approach_lower_caster_penalty(env, force_threshold: float = 2.0) -> torch.Tensor:
-    """Keep upright on 2 wheels during flat approach so front casters arrive high enough for the upper step."""
-    near_riser = _step_ahead_height(env, max_ahead_idx=10) > 0.015
-    prog = env.reward_manager.get_term_cfg("caster_stair_progress").func
-    on_approach = (~near_riser) & (prog.first_wheel < 0) & (prog.steps_cleared == 0)
-    touching = (mdp.contacts(env, "casters") > force_threshold).any(dim=1).float()
-    return torch.where(_is_moving_cmd(env) & on_approach, touching * mdp.upright(env), torch.zeros_like(touching))
+def flat_zone_orientation_l2(env) -> torch.Tensor:
+    """Lock roll/pitch flat on flat approach & top landing; completely free on stairs."""
+    pen = mdp.data(env).projected_gravity_b[:, :2].square().sum(dim=1) * mdp.upright(env)
+    return torch.where(_is_on_flat_zone(env), pen, torch.zeros_like(pen))
+
+
+def flat_zone_joint_mirror(env) -> torch.Tensor:
+    """Keep L/R shoulders symmetric on flat approach & top landing; free for single-leg lift on stairs."""
+    d = mdp.data(env)
+    joint_names = env.scene["robot"].joint_names
+    sh_ids = [joint_names.index(n) for n in SHOULDER_JOINTS]
+    diff_sq = (d.joint_pos[:, sh_ids[0]] - d.joint_pos[:, sh_ids[1]]).square() * mdp.upright(env)
+    return torch.where(_is_on_flat_zone(env), diff_sq, torch.zeros_like(diff_sq))
 
 
 def lane_deviation_l2(env) -> torch.Tensor:
@@ -772,7 +772,7 @@ class StairClimbProgress:
         self.max_dx[ids] = 0.0
         self.initialized[ids] = False
 
-    def __call__(self, env, stair_start_dx: float = 1.30, stair_end_dx: float = 5.80, stair_bonus: float = 3.0):
+    def __call__(self, env, stair_start_dx: float = 1.30, stair_end_dx: float = 5.80, stair_bonus: float = 2.5):
         d, up = mdp.data(env), mdp.upright(env)
         dx = torch.nan_to_num(d.root_link_pos_w[:, 0] - env.scene.env_origins[:, 0], nan=0.0)
         first = ~self.initialized
@@ -788,16 +788,30 @@ class StairClimbProgress:
         return torch.where(_is_straight_climb(env) & ~first, rate, torch.zeros_like(rate))
 
 
-class CasterStairProgress:
-    """Multi-step, order-agnostic caster-supported sequential wheel climbing reward.
+def _forward_impact_max(env, sensor_name: str) -> torch.Tensor:
+    """Max forward (+heading) force exerted BY robot ON terrain across substep history.
 
-    Designed for a 100% blind Actor on arbitrary multi-step stairs:
-    - Does NOT require a hidden L/R order oracle: whichever wheel lifts & lands first
-      onto the next step locks `first_wheel`, then the remaining wheel completes the step.
-    - Dense monotonic shaping rewards unloading & lifting the swing wheel while the
-      4 casters (>= 5 N upward reaction) and opposite stance wheel bear the body weight.
-    - Step completion updates `current_tread_z` monotonically and resets per-step peaks,
-      preventing in-place bounce farming while scaling cleanly across all N steps.
+    Verified in MuJoCo ContactSensor(primary=robot, secondary=terrain): bumping a vertical
+    riser while moving in +heading produces POSITIVE +fx_heading (+50..+80 N).
+    """
+    sensor: ContactSensor = env.scene[sensor_name]
+    forces = torch.nan_to_num(sensor.data.force_history, nan=0.0, posinf=0.0, neginf=0.0)
+    yaw = mdp.data(env).heading_w[:, None, None]
+    fx_fwd = forces[..., 0] * yaw.cos() + forces[..., 1] * yaw.sin()
+    return fx_fwd.amax(dim=(1, 2))
+
+
+class SequentialStepProgress:
+    """Blind contact-triggered, order-agnostic single-leg sequential stair climbing reward.
+
+    No forced caster conditions: casters are simply penalty-free on stairs so the policy
+    uses them naturally whenever helpful for balance.
+    1. Tactile trigger: bumping the riser with wheels (+fx >= 6 N), front casters (+fx >= 4 N),
+       or nose (+fx >= 4 N) arms monotonic lift & forward-reach shaping for the current step.
+    2. Single-leg lift & reach: rewards lifting ONE active wheel while the opposite stance wheel
+       stays loaded (>= 4 N) and advancing that lifted wheel forward onto the upper tread.
+    3. Sequential landings: credits 1st wheel landing (+2.5) and 2nd wheel landing (+4.0) onto
+       the same upper tread; simultaneous two-wheel bunny-hop landings receive 0 bonus.
     """
 
     def __init__(self, cfg, env):
@@ -805,20 +819,17 @@ class CasterStairProgress:
         n = env.num_envs
         dev = env.device
         self.env = env
-        robot = env.scene["robot"]
-        self.caster_ids = [robot.body_names.index(name) for name in CASTERS]
         self.current_tread_z = env.scene.env_origins[:, 2].clone()
         self.target_tread_z = env.scene.env_origins[:, 2].clone()
         self.first_wheel = torch.full((n,), -1, dtype=torch.long, device=dev)
-        self.engage_peak = torch.zeros(n, device=dev)
+        self.contact_armed = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.contact_x = torch.zeros((n, 2), device=dev)
         self.lift_peak = torch.zeros((n, 2), device=dev)
-        self.unload_peak = torch.zeros((n, 2), device=dev)
+        self.reach_peak = torch.zeros((n, 2), device=dev)
         self.contact_steps = torch.zeros((n, 2), dtype=torch.long, device=dev)
-        self.step_used_caster = torch.zeros(n, dtype=torch.bool, device=dev)
         self.steps_cleared = torch.zeros(n, dtype=torch.long, device=dev)
         self.caster_fz = torch.zeros(n, device=dev)
-        self.upper_caster_fz = torch.zeros(n, device=dev)
-        self.caster_lift_active = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.single_lift_active = torch.zeros(n, dtype=torch.bool, device=dev)
 
     def reset(self, env_ids=None):
         ids = slice(None) if env_ids is None else env_ids
@@ -826,43 +837,43 @@ class CasterStairProgress:
         self.current_tread_z[ids] = origin_z
         self.target_tread_z[ids] = origin_z
         self.first_wheel[ids] = -1
-        self.engage_peak[ids] = 0.0
+        self.contact_armed[ids] = False
+        self.contact_x[ids] = 0.0
         self.lift_peak[ids] = 0.0
-        self.unload_peak[ids] = 0.0
+        self.reach_peak[ids] = 0.0
         self.contact_steps[ids] = 0
-        self.step_used_caster[ids] = False
         self.steps_cleared[ids] = 0
         self.caster_fz[ids] = 0.0
-        self.upper_caster_fz[ids] = 0.0
-        self.caster_lift_active[ids] = False
+        self.single_lift_active[ids] = False
 
-    def __call__(self, env):
+    def __call__(self, env, wheel_force_n: float = 6.0, front_force_n: float = 4.0):
         scan = env.scene["wheel_height_scan"].data
+        wheel_x = torch.nan_to_num(scan.frame_pos_w[..., 0], nan=0.0, posinf=0.0, neginf=0.0)
         wheel_z = torch.nan_to_num(scan.frame_pos_w[..., 2], nan=0.0, posinf=0.0, neginf=0.0)
         heights = torch.nan_to_num(scan.heights, nan=1.0, posinf=1.0, neginf=0.0)
         ground_z = wheel_z - heights
         wheel_bottom_z = wheel_z - WHEEL_RADIUS
         clearance = heights - WHEEL_RADIUS
 
-        # MuJoCo netforce reports force exerted by primary (robot) on secondary (terrain);
-        # negate z to obtain upward support reaction on the robot.
-        caster_fz_each = (-torch.nan_to_num(env.scene["casters"].data.force[..., 2], nan=0.0)).clamp_min(0.0)
-        caster_fz = caster_fz_each.sum(dim=1)
+        # Upward support reaction on robot (negated z of primary-on-secondary contact force).
+        caster_fz = (-torch.nan_to_num(env.scene["casters"].data.force[..., 2], nan=0.0)).clamp_min(0.0).sum(dim=1)
         wheel_fz = (-torch.nan_to_num(env.scene["feet"].data.force[..., 2], nan=0.0)).clamp_min(0.0)
-
-        # Distinguish casters resting on the UPPER step (z > current_tread_z + 2.5 cm) from collapsing
-        # onto the lower floor (where the wheel can only lift 3.8 cm kinematically).
-        caster_bottom_z = mdp.data(env).body_link_pos_w[:, self.caster_ids, 2] - 0.020
-        upper_caster_mask = caster_bottom_z > (self.current_tread_z[:, None] + 0.025)
-        upper_caster_fz = torch.where(upper_caster_mask, caster_fz_each, 0.0).sum(dim=1)
         self.caster_fz.copy_(caster_fz)
-        self.upper_caster_fz.copy_(upper_caster_fz)
 
         up = (mdp.data(env).projected_gravity_b[:, 2] < -math.cos(0.55)) & ~env.termination_manager.terminated
         moving = _is_straight_climb(env)
         step_rise = _step_ahead_height(env, max_ahead_idx=12)
         has_first = self.first_wheel >= 0
         near_riser = (step_rise > 0.015) | has_first
+
+        # Blind tactile cue: wheel, caster, or nose bumps the riser while approaching.
+        wheel_hit = _forward_impact_max(env, "feet") >= wheel_force_n
+        caster_hit = _forward_impact_max(env, "casters") >= front_force_n
+        nose_hit = _forward_impact_max(env, "base") >= front_force_n
+        newly_armed = near_riser & moving & up & (wheel_hit | caster_hit | nose_hit)
+        first_arm = newly_armed & (~self.contact_armed)
+        self.contact_x = torch.where(first_arm[:, None], wheel_x, self.contact_x)
+        self.contact_armed = self.contact_armed | first_arm
 
         expected_rise = torch.where(
             has_first,
@@ -874,45 +885,35 @@ class CasterStairProgress:
         is_second_w = has_first[:, None] & (wheel_idx != self.first_wheel[:, None])
         active = (~has_first[:, None]) | is_second_w
 
-        # Opposite wheel stance check: once first wheel lands, require it to bear load on target tread.
-        opp_loaded = wheel_fz.flip(dims=(1,)) >= 5.0
+        # Opposite stance wheel must bear load (prevents simultaneous two-wheel bunny-hop credit).
+        opp_loaded = wheel_fz.flip(dims=(1,)) >= 4.0
         first_on_upper = (
             (ground_z > self.target_tread_z[:, None] - 0.025)
             & (clearance.abs() < 0.030)
-            & (wheel_fz >= 5.0)
+            & (wheel_fz >= 4.0)
         )
         stance = torch.where(has_first[:, None], first_on_upper.flip(dims=(1,)), opp_loaded) & up[:, None]
-        # Before first wheel lands, require UPPER-STEP caster tripod support (front casters on next step);
-        # once first wheel is planted on target_tread_z, any supporting caster counts for the 2nd wheel.
-        caster_supported = torch.where(has_first, (upper_caster_fz >= 5.0) | (caster_fz >= 5.0), upper_caster_fz >= 5.0)
-        one_wheel_planted = wheel_fz.amax(dim=1) >= 5.0
+        shaping_armed = self.contact_armed | has_first
 
-        # 0) One-time monotonic shaping per step: plant front casters ON TOP of the upper step (tripod!).
-        engage_ready = near_riser & moving & up & one_wheel_planted
-        engage_frac = (upper_caster_fz / 20.0).clamp(0.0, 1.0)
-        engage_gain = torch.where(engage_ready, (engage_frac - self.engage_peak).clamp_min(0.0), 0.0)
-        self.engage_peak.add_(engage_gain)
-
-        # 1) Dense monotonic shaping: unload swing wheel onto upper-step casters + opposite stance wheel.
-        unload_ready = active & stance & caster_supported[:, None] & moving[:, None] & near_riser[:, None]
-        unloaded_frac = (1.0 - wheel_fz / 24.0).clamp(0.0, 1.0)
-        unload_gain = torch.where(unload_ready, (unloaded_frac - self.unload_peak).clamp_min(0.0), 0.0)
-        self.unload_peak.add_(unload_gain)
-
-        # 2) Strict caster-supported lift shaping (zero credit for non-caster jumping).
-        assisted_lift = (
-            active & stance & caster_supported[:, None] & moving[:, None] & near_riser[:, None] & (wheel_fz < 4.0)
+        # 1) Monotonic single-leg vertical lift shaping (post-contact only; no caster requirement).
+        single_lift = (
+            active & stance & shaping_armed[:, None] & moving[:, None] & near_riser[:, None] & (wheel_fz < 4.0)
         )
         rel_lift = ((wheel_bottom_z - self.current_tread_z[:, None]) / expected_rise[:, None]).clamp(0.0, 1.1)
-        lift_gain = torch.where(assisted_lift, (rel_lift - self.lift_peak).clamp_min(0.0), 0.0)
+        lift_gain = torch.where(single_lift, (rel_lift - self.lift_peak).clamp_min(0.0), 0.0)
         self.lift_peak.add_(lift_gain)
 
-        self.step_used_caster.logical_or_(
-            (active & stance & caster_supported[:, None] & (wheel_fz < 6.0) & near_riser[:, None]).any(dim=1)
-        )
-        self.caster_lift_active.copy_((assisted_lift & (rel_lift > 0.10)).any(dim=1))
+        # 2) Monotonic forward reach shaping: guide lifted wheel across the lip onto the upper tread.
+        over_tread = (ground_z > self.current_tread_z[:, None] + 0.025) & (wheel_bottom_z > ground_z - 0.012)
+        adv_frac = ((wheel_x - self.contact_x) / 0.14).clamp(0.0, 1.0)
+        reach_target = torch.where(over_tread, torch.ones_like(adv_frac), 0.55 * adv_frac)
+        reach_ready = single_lift & ((rel_lift > 0.35) | over_tread)
+        reach_gain = torch.where(reach_ready, (reach_target - self.reach_peak).clamp_min(0.0), 0.0)
+        self.reach_peak.add_(reach_gain)
 
-        # 3) Verified tread landings (2 consecutive control steps = 40 ms clean support).
+        self.single_lift_active.copy_((single_lift & (rel_lift > 0.10)).any(dim=1))
+
+        # 3) Verified sequential tread landings (2 consecutive control ticks = 40 ms clean support).
         on_upper_new = (
             (ground_z > self.current_tread_z[:, None] + 0.025)
             & (clearance.abs() < 0.025)
@@ -933,9 +934,7 @@ class CasterStairProgress:
         first_hit = (~has_first) & (~both_same_tread) & landed.any(dim=1)
         second_hit = has_first & landed.any(dim=1)
         step_done = both_same_tread | second_hit
-        caster_seq_done = second_hit & self.step_used_caster
 
-        # Record whichever wheel landed first (order-agnostic for blind policy).
         higher = (ground_z[:, 1] > ground_z[:, 0]).long()
         which_first = torch.where(
             landed[:, 0] & ~landed[:, 1],
@@ -944,26 +943,30 @@ class CasterStairProgress:
         )
         first_z = ground_z.gather(1, which_first[:, None]).squeeze(1)
 
-        # Pay landing bonuses ONLY for verified upper-caster-supported sequential steps (zero for bunny-hops).
-        first_reward = 2.5 * (first_hit & self.step_used_caster).float()
-        complete_reward = 4.0 * caster_seq_done.float()
+        # Credit sequential single-leg landings only (zero bonus for simultaneous two-wheel jumps).
+        first_reward = 2.5 * first_hit.float()
+        complete_reward = 4.0 * second_hit.float()
 
-        # Update state for first-wheel lock and step completion.
+        # If first wheel landed smoothly without a prior hard bump, latch contact_x for the 2nd wheel.
+        smooth_arm = first_hit & (~self.contact_armed)
+        self.contact_x = torch.where(smooth_arm[:, None], wheel_x, self.contact_x)
+        self.contact_armed = self.contact_armed | smooth_arm
+
         self.first_wheel = torch.where(first_hit, which_first, self.first_wheel)
         self.target_tread_z = torch.where(first_hit, first_z, self.target_tread_z)
 
         new_tread_z = torch.where(both_same_tread, ground_z.amin(dim=1), self.target_tread_z)
-        self.steps_cleared = self.steps_cleared + caster_seq_done.long()
+        self.steps_cleared = self.steps_cleared + second_hit.long()
         self.current_tread_z = torch.where(step_done, new_tread_z, self.current_tread_z)
         self.target_tread_z = torch.where(step_done, new_tread_z, self.target_tread_z)
         self.first_wheel = torch.where(step_done, -1, self.first_wheel)
-        self.engage_peak = torch.where(step_done, 0.0, self.engage_peak)
+        self.contact_armed = torch.where(step_done, False, self.contact_armed)
+        self.contact_x = torch.where(step_done[:, None], 0.0, self.contact_x)
         self.lift_peak = torch.where(step_done[:, None], 0.0, self.lift_peak)
-        self.unload_peak = torch.where(step_done[:, None], 0.0, self.unload_peak)
+        self.reach_peak = torch.where(step_done[:, None], 0.0, self.reach_peak)
         self.contact_steps = torch.where(step_done[:, None], 0, self.contact_steps)
-        self.step_used_caster = torch.where(step_done, False, self.step_used_caster)
 
-        shaping = 1.0 * engage_gain + (0.6 * unload_gain + 1.6 * lift_gain).sum(dim=1)
+        shaping = (1.0 * lift_gain + 0.8 * reach_gain).sum(dim=1)
         return (shaping + first_reward + complete_reward) / env.step_dt
 
 
@@ -1138,7 +1141,7 @@ def stairs_terrain_levels(
     max_rows = max(generator.num_rows - 1, 1)
     height_increment = (high - low) / max_rows
 
-    progress: CasterStairProgress = env.reward_manager.get_term_cfg("caster_stair_progress").func
+    progress: SequentialStepProgress = env.reward_manager.get_term_cfg("sequential_step_progress").func
     dx = mdp.data(env).root_link_pos_w[env_ids, 0] - env.scene.env_origins[env_ids, 0]
     cmd_vx = mdp.velocity(env).target[env_ids, 0]
 
@@ -1182,15 +1185,15 @@ def metric_climbed_dx(env) -> torch.Tensor:
 
 
 def metric_steps_cleared(env) -> torch.Tensor:
-    return env.reward_manager.get_term_cfg("caster_stair_progress").func.steps_cleared.float()
+    return env.reward_manager.get_term_cfg("sequential_step_progress").func.steps_cleared.float()
 
 
 def metric_caster_fz(env) -> torch.Tensor:
-    return env.reward_manager.get_term_cfg("caster_stair_progress").func.caster_fz
+    return env.reward_manager.get_term_cfg("sequential_step_progress").func.caster_fz
 
 
-def metric_caster_lift(env) -> torch.Tensor:
-    return env.reward_manager.get_term_cfg("caster_stair_progress").func.caster_lift_active.float()
+def metric_single_lift(env) -> torch.Tensor:
+    return env.reward_manager.get_term_cfg("sequential_step_progress").func.single_lift_active.float()
 
 
 # ---------------------------------------------------------------------------
@@ -1359,14 +1362,10 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
         )
 
         rewards = {
-            # 1. Anti-suicide survival + staged forward velocity (zero when stalled) + monotonic +x progress
-            "alive_upright": RewardTermCfg(func=alive_upright, weight=0.35),
-            "staged_climb_vel": RewardTermCfg(
-                func=staged_climb_vel_exp,
-                weight=0.65,
-                params={"std": 0.16, "riser_target_vx": 0.08},
-            ),
-            "stall_penalty": RewardTermCfg(func=stall_penalty, weight=-1.0, params={"min_vx": 0.02}),
+            # 1. Velocity tracking (no artificial stall slowdown), monotonic +x progress & anti-camping
+            "alive_upright": RewardTermCfg(func=alive_upright, weight=0.25),
+            "track_horiz_vel": RewardTermCfg(func=track_horiz_vel_exp, weight=1.5, params={"std": 0.18}),
+            "stall_penalty": RewardTermCfg(func=stall_penalty, weight=-0.50, params={"min_vx": 0.02}),
             "stair_climb_progress": RewardTermCfg(
                 func=StairClimbProgress,
                 weight=3.0,
@@ -1376,40 +1375,50 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                     "stair_bonus": 2.5,
                 },
             ),
-            "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.12}),
+            "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
             "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
             "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
             "lane_deviation_l2": RewardTermCfg(func=lane_deviation_l2, weight=-1.5),
-            # 2. Strict upper-caster tripod sequential climbing & anti-jump penalties
-            "caster_stair_progress": RewardTermCfg(func=CasterStairProgress, weight=2.5),
-            "approach_lower_caster": RewardTermCfg(func=approach_lower_caster_penalty, weight=-2.0),
+            # 2. Blind contact-triggered single-leg sequential climbing (casters 100% penalty-free on stairs)
+            "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=2.0),
             "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-12.0),
-            "both_wheels_airborne": RewardTermCfg(func=both_wheels_airborne_penalty, weight=-3.5),
-            "riser_impact_l2": RewardTermCfg(func=riser_horizontal_impact_l2, weight=-0.3, params={"force_threshold_n": 18.0}),
+            "both_wheels_airborne": RewardTermCfg(func=both_wheels_airborne_penalty, weight=-4.0),
             "air_wheel_speed_match": RewardTermCfg(func=air_wheel_speed_match_l2, weight=-0.2),
-            # 3. Deadzone posture (allows roll/pitch weight-shift onto upper-step casters)
-            "caster_step_posture": RewardTermCfg(
+            # 3. Crisp 2-wheel upright posture on flat zones; free casters & deadzone posture on stairs
+            "moving_flat_caster_contact": RewardTermCfg(
+                func=moving_flat_caster_contact,
+                weight=-6.0,
+                params={"always_flat": False},
+            ),
+            "moving_flat_posture": RewardTermCfg(
+                func=moving_flat_standing_posture,
+                weight=-3.0,
+                params={"always_flat": False},
+            ),
+            "flat_zone_orientation_l2": RewardTermCfg(func=flat_zone_orientation_l2, weight=-8.0),
+            "flat_zone_joint_mirror": RewardTermCfg(func=flat_zone_joint_mirror, weight=-1.5),
+            "stair_posture_deadzone": RewardTermCfg(
                 func=caster_step_posture_l2,
-                weight=-8.0,
+                weight=-6.0,
                 params={"roll_free": 0.28, "pitch_free": 0.36},
             ),
             "ang_vel_pitch_l2": RewardTermCfg(func=mdp.reward, weight=-0.25, params={"kind": "ang_vel_axis_l2", "axis": 1}),
             "ang_vel_roll_l2": RewardTermCfg(func=mdp.reward, weight=-0.15, params={"kind": "ang_vel_axis_l2", "axis": 0}),
             "excessive_vz_l2": RewardTermCfg(func=excessive_vertical_speed_l2, weight=-1.5, params={"max_vz": 0.8}),
-            # 4. Standstill stability (cmd == 0 only; allows resting calmly on casters)
+            # 4. Standstill stability (cmd == 0 only)
             "zero_command_position_drift": RewardTermCfg(func=mdp.reward, weight=1.5, params={"kind": "zero_command_position_drift"}),
             "zero_command_heading_drift": RewardTermCfg(func=mdp.reward, weight=1.2, params={"kind": "zero_command_heading_drift"}),
             "zero_command_stillness": RewardTermCfg(func=zero_command_stillness_exp, weight=1.0, params={"track_shoulder": False}),
             "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-2.0),
-            # 5. Hardware limits, nose-pin / body protection & smoothness
+            # 5. Hardware limits, mild body protection (allows tactile riser contact) & smoothness
             "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.0),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
-            "base_contact": RewardTermCfg(func=mdp.reward, weight=-4.0, params={"kind": "base_contact_penalty"}),
+            "base_contact": RewardTermCfg(func=mdp.reward, weight=-1.5, params={"kind": "base_contact_penalty"}),
             "undesired_contacts": RewardTermCfg(func=mdp.reward, weight=-1.0, params={"kind": "undesired_contacts"}),
             "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.015, params={"kind": "action_rate_l2"}),
             "dof_torques_l2": RewardTermCfg(func=mdp.reward, weight=-2e-5, params={"kind": "joint_torques_l2"}),
             "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-1.5e-7, params={"kind": "joint_acc_l2"}),
-            "termination": RewardTermCfg(func=mdp.reward, weight=-200.0, params={"kind": "termination"}),
+            "termination": RewardTermCfg(func=mdp.reward, weight=-400.0, params={"kind": "termination"}),
         }
 
         super().__init__(
@@ -1463,8 +1472,8 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             events=_make_common_events(play=play, stair_reset=True),
             commands={
                 "base_velocity": StairVelocityCommandCfg(
-                    lin_vel_x=(0.0, 0.25),
-                    climb_lin_vel_x=(0.12, 0.25),
+                    lin_vel_x=(0.0, 0.38),
+                    climb_lin_vel_x=(0.20, 0.38),
                     lin_vel_y=(0.0, 0.0),
                     ang_vel_z=(-0.30, 0.30),
                     rel_standing_envs=0.0 if play else 0.08,
@@ -1489,7 +1498,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 "climbed_dx_m": MetricsTermCfg(func=metric_climbed_dx),
                 "steps_cleared": MetricsTermCfg(func=metric_steps_cleared),
                 "caster_fz_n": MetricsTermCfg(func=metric_caster_fz),
-                "caster_lift_frac": MetricsTermCfg(func=metric_caster_lift),
+                "single_lift_frac": MetricsTermCfg(func=metric_single_lift),
             },
         )
         self.preview_terrain_level = min(4, stair_levels - 1) if play else min(2, stair_levels - 1)
