@@ -305,7 +305,7 @@ def randomize_motors_v73(
     env_ids,
     sh_kp_range=(0.92, 1.08),
     sh_kd_range=(0.85, 1.18),
-    wh_kd_range=(0.78, 1.28),
+    wh_kd_range=(0.75, 1.45),
     min_lag: int = DELAY_LAGS[0],
     max_lag: int = DELAY_LAGS[1],
 ):
@@ -1431,6 +1431,34 @@ def _make_common_events(play: bool, stair_reset: bool) -> dict:
         "randomize_motors": EventTermCfg(func=randomize_motors_v73, mode="reset"),
     }
     if not play:
+        # Real-hardware drivetrain resistance DR (measured on CHN4 2026-12-15: wheel f_c~0.15 Nm, b~0.042 Nm*s/rad).
+        events["wheel_frictionloss"] = EventTermCfg(
+            func=dr.joint_friction,
+            mode="startup",
+            params={
+                "ranges": (0.0, 0.28),
+                "operation": "abs",
+                "asset_cfg": SceneEntityCfg("robot", joint_names=".*_wheel_joint"),
+            },
+        )
+        events["wheel_damping"] = EventTermCfg(
+            func=dr.joint_damping,
+            mode="startup",
+            params={
+                "ranges": (0.0, 0.08),
+                "operation": "abs",
+                "asset_cfg": SceneEntityCfg("robot", joint_names=".*_wheel_joint"),
+            },
+        )
+        events["shoulder_frictionloss"] = EventTermCfg(
+            func=dr.joint_friction,
+            mode="startup",
+            params={
+                "ranges": (0.0, 0.25),
+                "operation": "abs",
+                "asset_cfg": SceneEntityCfg("robot", joint_names=".*_shoulder_joint"),
+            },
+        )
         events["push_robot"] = EventTermCfg(
             func=native.push_by_setting_velocity,
             mode="interval",
@@ -1682,7 +1710,7 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
             "track_ang_vel_z_exp_tight": RewardTermCfg(func=mdp.reward, weight=0.8, params={"kind": "track_ang_vel_z_exp", "std": 0.12}),
             "lin_vel_z_l2": RewardTermCfg(func=mdp.reward, weight=-3.0, params={"kind": "lin_vel_z_l2"}),
             "flat_ground_airborne": RewardTermCfg(func=mdp.reward, weight=-2.0, params={"kind": "flat_ground_airborne"}),
-            "ang_vel_xy_l2": RewardTermCfg(func=mdp.reward, weight=-0.20, params={"kind": "ang_vel_xy_l2"}),
+            "ang_vel_xy_l2": RewardTermCfg(func=mdp.reward, weight=-0.50, params={"kind": "ang_vel_xy_l2"}),
             "flat_orientation_l2": RewardTermCfg(func=mdp.reward, weight=-8.0, params={"kind": "flat_orientation_l2"}),
             "base_height_l2": RewardTermCfg(func=mdp.reward, weight=-12.0, params={"kind": "base_height_l2", "target_height": NOMINAL_BASE_HEIGHT}),
             "joint_deviation_shoulder": RewardTermCfg(func=mdp.reward, weight=-0.6, params={"kind": "joint_deviation_shoulder"}),
@@ -1697,12 +1725,12 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
                 weight=2.0,
                 params={"default_sh": DEFAULT_SHOULDER_Q, "track_shoulder": True},
             ),
-            "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-3.5),
+            "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-5.0),
             "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.0),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
             "base_contact": RewardTermCfg(func=mdp.reward, weight=-4.0, params={"kind": "base_contact_penalty"}),
             "undesired_contacts": RewardTermCfg(func=mdp.reward, weight=-1.0, params={"kind": "undesired_contacts"}),
-            "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.020, params={"kind": "action_rate_l2"}),
+            "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.050, params={"kind": "action_rate_l2"}),
             "dof_torques_l2": RewardTermCfg(func=mdp.reward, weight=-2e-5, params={"kind": "joint_torques_l2"}),
             "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-2.5e-7, params={"kind": "joint_acc_l2"}),
             "termination": RewardTermCfg(func=mdp.reward, weight=-20.0, params={"kind": "termination"}),
