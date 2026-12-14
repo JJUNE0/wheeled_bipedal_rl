@@ -8,7 +8,7 @@ import numpy as np
 import torch
 import warp
 
-from mj_lab.robots.flamingo_light.stairs.caster_step_cfg import EDGE_X, WHEEL_RADIUS, FlamingoCasterStepEnvCfg, quat_apply
+from mj_lab.robots.flamingo_light.backups.stairs.caster_step_cfg import EDGE_X, WHEEL_RADIUS, FlamingoCasterStepEnvCfg, quat_apply
 from sacpp.envs.mjlab_env import MjLabEnv
 from sacpp.networks.actors import ReportActor
 from sacpp.utils.normalization import EmpiricalNormalization

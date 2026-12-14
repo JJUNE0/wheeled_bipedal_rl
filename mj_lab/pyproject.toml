@@ -28,6 +28,8 @@ packages = [
   "mj_lab.flash_sac",
   "mj_lab.robots",
   "mj_lab.robots.flamingo_light",
+  "mj_lab.robots.flamingo_light.backups",
+  "mj_lab.robots.flamingo_light.backups.stairs",
   "mj_lab.robots.flamingo_light.common",
   "mj_lab.robots.flamingo_light.stairs",
   "mj_lab.robots.go2",

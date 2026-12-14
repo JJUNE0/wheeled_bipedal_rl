@@ -16,8 +16,8 @@ from mjlab.terrains.terrain_generator import SubTerrainCfg, TerrainGeometry, Ter
 from mjlab.utils.color import brand_ramp, darken_rgba
 from mjlab.utils.lab_api.math import euler_xyz_from_quat, wrap_to_pi
 
-from ..common import mdp
-from ..common.robot_cfg import (
+from ...common import mdp
+from ...common.robot_cfg import (
     NOMINAL_BASE_HEIGHT,
     SHOULDER_JOINTS,
     WHEEL_JOINTS,

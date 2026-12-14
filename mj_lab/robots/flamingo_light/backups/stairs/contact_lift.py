@@ -3,8 +3,8 @@
 import torch
 from mjlab.managers import RewardTermCfg
 
-from ..common import mdp
-from ..common.robot_cfg import WHEELS
+from ...common import mdp
+from ...common.robot_cfg import WHEELS
 from .stairs_mdp import _step_ahead_height
 
 

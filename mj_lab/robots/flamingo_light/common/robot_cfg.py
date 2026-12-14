@@ -66,6 +66,7 @@ def make_spec_fn(
     shoulder_effort: float = 30.0,
     wheel_effort: float = 17.0,
     xml_name: str | None = None,
+    remove_shoulder_limits: bool = False,
 ):
     def get_spec():
         # Resolve XML path dynamically via current machine's module so GCP env.pkl stays portable.
@@ -105,6 +106,9 @@ def make_spec_fn(
             if joint.name in SHOULDER_JOINTS:
                 joint.actfrclimited = mujoco.mjtLimited.mjLIMITED_TRUE
                 joint.actfrcrange = [-float(shoulder_effort), float(shoulder_effort)]
+                if remove_shoulder_limits:
+                    # Match real f4-light-core: no phantom MuJoCo hard stop; E-stop is enforced by shoulder_trip.
+                    joint.limited = mujoco.mjtLimited.mjLIMITED_FALSE
             elif joint.name in WHEEL_JOINTS:
                 joint.actfrclimited = mujoco.mjtLimited.mjLIMITED_TRUE
                 joint.actfrcrange = [-float(wheel_effort), float(wheel_effort)]

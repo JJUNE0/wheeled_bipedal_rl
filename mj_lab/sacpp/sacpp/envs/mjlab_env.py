@@ -444,9 +444,8 @@ class MixedMjLabEnv:
 
 
 def _apply_flamingo_overrides(cfg, args) -> None:
-    from mj_lab.robots.flamingo_light.common.robot_cfg import robot_cfg
-    from mj_lab.robots.flamingo_light.stairs.contact_lift import configure_contact_lift
-    from mj_lab.robots.flamingo_light.stairs.real_hw_cfg import (
+    from mj_lab.robots.flamingo_light.backups.stairs.contact_lift import configure_contact_lift
+    from mj_lab.robots.flamingo_light.backups.stairs.real_hw_cfg import (
         V71_DEFAULT_SHOULDER_Q,
         V71_DELAY_MAX_LAG,
         V71_DELAY_MIN_LAG,
@@ -459,17 +458,18 @@ def _apply_flamingo_overrides(cfg, args) -> None:
         FlamingoLightStairsRealV72EnvCfg,
         real_hw_robot_cfg,
     )
-    from mj_lab.robots.flamingo_light.stairs.real_v73_cfg import (
+    from mj_lab.robots.flamingo_light.backups.stairs.real_v73_cfg import (
         FlamingoLightFlatRealV73EnvCfg,
         FlamingoLightStairsRealV73EnvCfg,
         configure_v73_robot,
     )
-    from mj_lab.robots.flamingo_light.stairs.stairs_env_cfg import (
+    from mj_lab.robots.flamingo_light.backups.stairs.stairs_env_cfg import (
         FlamingoLightStairsEnvCfg,
         set_stair_levels,
         set_stair_num_steps,
         set_stair_tread_range,
     )
+    from mj_lab.robots.flamingo_light.common.robot_cfg import robot_cfg
 
     if isinstance(cfg, (FlamingoLightStairsRealV73EnvCfg, FlamingoLightFlatRealV73EnvCfg)):
         configure_v73_robot(
@@ -585,8 +585,46 @@ def make_mjlab_env(args, device: str):
     task = args.env_name.removeprefix("mjlab:")
     action_bounds = getattr(args, "action_bounds", 1.0)
 
+    if task in ("flamingo_stair", "flamingo_stair_mix", "flamingo_v73_flat"):
+        from mj_lab.robots.flamingo_light.stairs.stair_cfg import (
+            FlamingoFlatEnvCfg,
+            FlamingoStairEnvCfg,
+            make_stair_mix_cfgs,
+        )
+
+        hw_kwargs = dict(
+            shoulder_kp=getattr(args, "shoulder_kp", 86.3),
+            shoulder_kd=getattr(args, "shoulder_kd", 1.2),
+            shoulder_effort=getattr(args, "shoulder_effort", 30.0),
+            wheel_kd=getattr(args, "wheel_kd", 0.92),
+            wheel_effort=getattr(args, "wheel_effort", 17.0),
+        )
+        stair_kwargs = dict(
+            num_steps=getattr(args, "stair_num_steps", 10),
+            stair_levels=getattr(args, "stair_levels", 10),
+            stair_min_height=0.04 if getattr(args, "stair_min_height", None) is None else float(args.stair_min_height),
+            stair_max_height=getattr(args, "stair_max_height", 0.20),
+            stair_tread_min=getattr(args, "stair_tread_min", 0.28),
+            stair_tread_max=getattr(args, "stair_tread_max", 0.38),
+            stair_max_init_level=getattr(args, "stair_max_init_level", 2),
+            **hw_kwargs,
+        )
+        if task == "flamingo_stair":
+            cfg = FlamingoStairEnvCfg(num_envs=args.num_envs, **stair_kwargs)
+            cfg.seed = args.seed
+            return MjLabEnv(cfg, device=device, action_bounds=action_bounds)
+        if task == "flamingo_v73_flat":
+            cfg = FlamingoFlatEnvCfg(num_envs=args.num_envs, **hw_kwargs)
+            cfg.seed = args.seed
+            return MjLabEnv(cfg, device=device, action_bounds=action_bounds)
+        flat_fraction = getattr(args, "flat_fraction", 0.2)
+        cfgs = make_stair_mix_cfgs(num_envs=args.num_envs, flat_fraction=flat_fraction, **stair_kwargs)
+        for i, cfg in enumerate(cfgs.values()):
+            cfg.seed = args.seed + i
+        return MixedMjLabEnv({name: MjLabEnv(cfg, device=device, action_bounds=action_bounds) for name, cfg in cfgs.items()})
+
     if task == "flamingo_caster_step":
-        from mj_lab.robots.flamingo_light.stairs.caster_step_cfg import FlamingoCasterStepEnvCfg
+        from mj_lab.robots.flamingo_light.backups.stairs.caster_step_cfg import FlamingoCasterStepEnvCfg
 
         cfg = FlamingoCasterStepEnvCfg(num_envs=args.num_envs)
         cfg.seed = args.seed
@@ -605,21 +643,21 @@ def make_mjlab_env(args, device: str):
         _apply_go2_overrides(cfg, args)
         return MjLabEnv(cfg, device=device, action_bounds=action_bounds)
 
-    from mj_lab.robots.flamingo_light.flat_env_cfg import FlamingoLightFlatEnvCfg
-    from mj_lab.robots.flamingo_light.stairs.real_hw_cfg import (
+    from mj_lab.robots.flamingo_light.backups.flat_env_cfg import FlamingoLightFlatEnvCfg
+    from mj_lab.robots.flamingo_light.backups.stairs.real_hw_cfg import (
         make_stairs_real_mix_cfgs,
         make_stairs_real_v71_mix_cfgs,
         make_stairs_real_v72_mix_cfgs,
     )
-    from mj_lab.robots.flamingo_light.stairs.real_v73_cfg import (
+    from mj_lab.robots.flamingo_light.backups.stairs.real_v73_cfg import (
         make_stairs_real_v73_flatfix_mix_cfgs,
         make_stairs_real_v73_mix_cfgs,
     )
-    from mj_lab.robots.flamingo_light.stairs.stairs_env_cfg import (
+    from mj_lab.robots.flamingo_light.backups.stairs.stairs_env_cfg import (
         FlamingoLightStairsBlindEnvCfg,
         FlamingoLightStairsEnvCfg,
     )
-    from mj_lab.robots.flamingo_light.stairs.stairs_flat_mix_cfg import make_stairs_flat_mix_cfgs
+    from mj_lab.robots.flamingo_light.backups.stairs.stairs_flat_mix_cfg import make_stairs_flat_mix_cfgs
 
     mix_builders = {
         "flamingo_stairs_mix": make_stairs_flat_mix_cfgs,

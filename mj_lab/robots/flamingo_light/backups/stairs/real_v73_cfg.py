@@ -12,8 +12,8 @@ from mjlab.managers import RewardTermCfg
 
 from sim2real.ws_jy_v72b.shoulder_guard import brake_shoulder_target
 
-from ..common import mdp
-from ..common.robot_cfg import CASTERS, SHOULDER_JOINTS, WHEEL_RADIUS, make_spec_fn
+from ...common import mdp
+from ...common.robot_cfg import CASTERS, SHOULDER_JOINTS, WHEEL_RADIUS, make_spec_fn
 from ..flat_env_cfg import contact_sensor
 from .real_hw_cfg import (
     REAL_SHOULDER_TARGET_LIMITS,

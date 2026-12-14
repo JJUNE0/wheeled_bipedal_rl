@@ -179,8 +179,13 @@ def describe_flamingo_checkpoint(path: Path, obs_dim: int | None = None) -> tupl
             # simulate nominal real-robot delay (midpoint, e.g. 20 ms = 4 substeps) in sim2sim.
             cfg['control']['actuator_delay_substeps'] = (d_min + d_max) // 2
         if 'firmware_effort' in sh_act:
-            # v7.3 PacketPd + BrakedShoulderAction + flamingo_light_v73.xml (no nose pins / no fake stops).
-            cfg['model']['scene_xml'] = 'assets/flamingo_light_v01_2_2/assets/xml/flamingo_light_v73.xml'
+            # v7.3 PacketPd + BrakedShoulderAction: restore nose pins when with_nose_pins is set
+            # while still removing fake MuJoCo shoulder stops.
+            if sh_act.get('with_nose_pins', False):
+                cfg['model']['scene_xml'] = 'assets/flamingo_light_v01_2_2/assets/xml/flamingo_light_v01_2_2.xml'
+                robot['remove_shoulder_limits'] = True
+            else:
+                cfg['model']['scene_xml'] = 'assets/flamingo_light_v01_2_2/assets/xml/flamingo_light_v73.xml'
             robot['shoulder_predictive_braking'] = True
             robot['packet_substeps'] = int(sh_act.get('packet_substeps', 4))
             robot['firmware_kp'] = float(sh_act.get('firmware_kp', 90.0))
@@ -699,10 +704,13 @@ class FlamingoLightMujocoEnv:
 
         sh_eff = float(cfg['robot']['shoulder_effort'])
         wh_eff = float(cfg['robot']['wheel_effort'])
+        remove_sh_limits = bool(cfg['robot'].get('remove_shoulder_limits', False))
         for jnt in spec.joints:
             if jnt.name in ('left_shoulder_joint', 'right_shoulder_joint'):
                 jnt.actfrclimited = mujoco.mjtLimited.mjLIMITED_TRUE
                 jnt.actfrcrange = [-sh_eff, sh_eff]
+                if remove_sh_limits:
+                    jnt.limited = mujoco.mjtLimited.mjLIMITED_FALSE
             elif jnt.name in ('left_wheel_joint', 'right_wheel_joint'):
                 jnt.actfrclimited = mujoco.mjtLimited.mjLIMITED_TRUE
                 jnt.actfrcrange = [-wh_eff, wh_eff]

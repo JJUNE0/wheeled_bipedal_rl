@@ -22,8 +22,8 @@ from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 from mjlab.envs.mdp.actions import JointPositionActionCfg, JointVelocityActionCfg
 from mjlab.managers import EventTermCfg, RewardTermCfg, TerminationTermCfg
 
-from ..common import mdp
-from ..common.robot_cfg import (
+from ...common import mdp
+from ...common.robot_cfg import (
     ACTUATED_JOINTS,
     NOMINAL_BASE_HEIGHT,
     SHOULDER_JOINTS,

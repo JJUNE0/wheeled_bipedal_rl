@@ -130,6 +130,9 @@ def get_args():
     peeked = _peek_env_name(sys.argv[1:])
     if peeked.startswith("mjlab:"):
         mjlab_to_args = {
+            "mjlab:flamingo_stair": FlamingoStairArgs,
+            "mjlab:flamingo_stair_mix": FlamingoStairMixArgs,
+            "mjlab:flamingo_v73_flat": FlamingoStairArgs,
             "mjlab:flamingo_caster_step": MjLabArgs,
             "mjlab:flamingo_stairs_mix": FlamingoStairsMixArgs,
             "mjlab:flamingo_stairs_real_mix": FlamingoStairsRealMixArgs,
@@ -296,6 +299,40 @@ class MjLabArgs(IsaacLabArgs):
     """wheel joint torque limit (Nm)"""
     save_dir: str = "mj_lab/logs/sacpp"
     """directory where mjlab SAC++ checkpoints and env configs are written"""
+
+
+@dataclass
+class FlamingoStairArgs(MjLabArgs):
+    """Unwrapped v7.3 blind multi-step caster-assisted stair climbing (front nose pins restored)."""
+
+    env_name: str = "mjlab:flamingo_stair"
+    exp_name: str = "flamingo_v73_caster_stair"
+    project: str = "flamingo_light_stairs_sacpp"
+    shoulder_kp: float = 86.3
+    shoulder_kd: float = 1.2
+    shoulder_effort: float = 30.0
+    wheel_kd: float = 0.92
+    wheel_effort: float = 17.0
+    stair_num_steps: int = 10
+    stair_levels: int = 10
+    stair_min_height: float | None = 0.04
+    stair_max_height: float = 0.20
+    stair_tread_min: float = 0.28
+    stair_tread_max: float = 0.38
+    stair_max_init_level: int = 2
+    flat_fraction: float = 0.2
+    total_timesteps: int = 100000
+    eval_interval: int = 2500
+    save_interval: int = 2500
+
+
+@dataclass
+class FlamingoStairMixArgs(FlamingoStairArgs):
+    """Unwrapped v7.3 blind multi-step caster stairs + flat driving mix."""
+
+    env_name: str = "mjlab:flamingo_stair_mix"
+    exp_name: str = "flamingo_v73_caster_stair_mix"
+    flat_fraction: float = 0.2
 
 
 @dataclass

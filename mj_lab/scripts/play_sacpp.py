@@ -145,9 +145,18 @@ def main():
             if len(acts) == 2 and any("shoulder" in p for p in acts[0].target_names_expr):
                 from mj_lab.robots.flamingo_light.common.robot_cfg import make_spec_fn
 
+                is_packet_pd = hasattr(acts[0], "firmware_effort")
+                with_nose_pins = getattr(acts[0], "with_nose_pins", False)
+                xml_name = (
+                    "flamingo_light_v01_2_2.xml"
+                    if (not is_packet_pd or with_nose_pins)
+                    else "flamingo_light_v73.xml"
+                )
                 cfg.scene.entities["robot"].spec_fn = make_spec_fn(
                     shoulder_effort=float(acts[0].effort_limit),
                     wheel_effort=float(acts[1].effort_limit),
+                    xml_name=xml_name,
+                    remove_shoulder_limits=is_packet_pd,
                 )
             elif len(acts) == 2 and any("calf_joint" in p for p in acts[1].target_names_expr):
                 from mj_lab.robots.go2.robot_cfg import make_spec_fn as make_go2_spec_fn
@@ -167,13 +176,19 @@ def main():
 
             cfg = Go2BipedalWalkEnvCfg(num_envs=args.num_envs, play=True)
         else:
-            from mj_lab.robots.flamingo_light.flat_env_cfg import FlamingoLightFlatEnvCfg
-            from mj_lab.robots.flamingo_light.stairs.stairs_env_cfg import (
+            from mj_lab.robots.flamingo_light.backups.flat_env_cfg import FlamingoLightFlatEnvCfg
+            from mj_lab.robots.flamingo_light.backups.stairs.stairs_env_cfg import (
                 FlamingoLightStairsBlindEnvCfg,
                 FlamingoLightStairsEnvCfg,
             )
+            from mj_lab.robots.flamingo_light.stairs.stair_cfg import (
+                FlamingoFlatEnvCfg,
+                FlamingoStairEnvCfg,
+            )
 
             task_map = {
+                "stair": FlamingoStairEnvCfg,
+                "v73_flat": FlamingoFlatEnvCfg,
                 "stairs_blind": FlamingoLightStairsBlindEnvCfg,
                 "stairs": FlamingoLightStairsEnvCfg,
                 "flat": FlamingoLightFlatEnvCfg,
@@ -221,14 +236,28 @@ def main():
 
     is_stairs = False
     if not is_go2_stand:
-        from mj_lab.robots.flamingo_light.stairs.stairs_env_cfg import (
+        from mj_lab.robots.flamingo_light.backups.stairs.stairs_env_cfg import (
             FlamingoLightStairsEnvCfg,
             set_stair_num_steps,
             set_stair_tread_range,
         )
+        from mj_lab.robots.flamingo_light.stairs.stair_cfg import (
+            FlamingoStairEnvCfg,
+            configure_stair_terrain,
+        )
 
-        is_stairs = isinstance(cfg, FlamingoLightStairsEnvCfg)
-        if is_stairs:
+        if isinstance(cfg, FlamingoStairEnvCfg):
+            is_stairs = True
+            configure_stair_terrain(
+                cfg,
+                num_steps=args.stair_num_steps,
+                tread_min=args.stair_tread[0] if args.stair_tread is not None else None,
+                tread_max=args.stair_tread[1] if args.stair_tread is not None else None,
+            )
+            if args.terrain_level is not None:
+                cfg.curriculum = {}
+        elif isinstance(cfg, FlamingoLightStairsEnvCfg):
+            is_stairs = True
             if args.stair_num_steps is not None:
                 set_stair_num_steps(cfg, args.stair_num_steps)
             if args.stair_tread is not None:

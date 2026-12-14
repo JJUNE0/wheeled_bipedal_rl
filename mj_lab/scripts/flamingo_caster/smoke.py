@@ -1,6 +1,6 @@
 import torch
 from mjlab.envs import ManagerBasedRlEnv
-from mj_lab.robots.flamingo_light.stairs.caster_step_cfg import FlamingoCasterStepEnvCfg, step_phase, riser_height, advance_riser
+from mj_lab.robots.flamingo_light.backups.stairs.caster_step_cfg import FlamingoCasterStepEnvCfg, step_phase, riser_height, advance_riser
 
 env = ManagerBasedRlEnv(FlamingoCasterStepEnvCfg(num_envs=16), device="cuda:0")
 obs, _ = env.reset()

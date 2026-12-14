@@ -5,8 +5,8 @@ import torch
 from mjlab.managers import CurriculumTermCfg, MetricsTermCfg, ObservationTermCfg, RewardTermCfg, TerminationTermCfg
 from mjlab.utils.lab_api.math import euler_xyz_from_quat, quat_apply
 
-from ..common import mdp
-from ..common.robot_cfg import CASTERS, WHEEL_RADIUS, WHEELS, robot_cfg
+from ...common import mdp
+from ...common.robot_cfg import CASTERS, WHEEL_RADIUS, WHEELS, robot_cfg
 from ..flat_env_cfg import contact_sensor
 from . import stairs_mdp
 from .stairs_env_cfg import FlamingoLightStairsEnvCfg

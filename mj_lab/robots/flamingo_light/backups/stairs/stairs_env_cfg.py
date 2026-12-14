@@ -28,8 +28,8 @@ from mjlab.terrains import TerrainEntityCfg
 from mjlab.terrains.terrain_generator import TerrainGeneratorCfg
 from mjlab.utils.noise import UniformNoiseCfg
 
-from ..common import mdp
-from ..common.robot_cfg import NOMINAL_BASE_HEIGHT, WHEELS
+from ...common import mdp
+from ...common.robot_cfg import NOMINAL_BASE_HEIGHT, WHEELS
 from ..flat_env_cfg import FlamingoLightFlatEnvCfg
 from . import stairs_mdp
 

@@ -38,14 +38,7 @@ def _has_flag(argv: list[str], name: str) -> bool:
 
 def _inject_defaults(argv: list[str]) -> list[str]:
     defaults = [
-        ("env_name", "mjlab:flamingo_stairs_mix"),
-        ("exp_name", "flamingo_stairs_mix"),
-        ("flat_fraction", "0.2"),
-        ("stair_num_steps", "10"),
-        ("stair_levels", "10"),
-        ("stair_max_height", "0.16"),
-        ("stair_max_init_level", "2"),
-        ("wheel_kd", "1.5"),
+        ("env_name", "mjlab:flamingo_stair_mix"),
         ("gamma", "0.99"),
         ("num_steps", "5"),
         ("num_envs", "4096"),
@@ -57,18 +50,23 @@ def _inject_defaults(argv: list[str]) -> list[str]:
         ("sacppmh_target_entropy_per_dim", "-0.19049937876961914"),  # sigma=0.20
         ("sacppmh_replay_obs_host", "0"),
     ]
-    # The v7.3 tasks own their curriculum, init level, and measured gain defaults.
-    v73_tasks = {
-        "mjlab:flamingo_stairs_real_v73_mix",
-        "mjlab:flamingo_stairs_real_v73_stage3_mix",
-        "mjlab:flamingo_stairs_real_v73_flatfix_mix",
+    # Legacy tasks that relied on script-injected terrain defaults.
+    legacy_tasks = {
+        "mjlab:flamingo_stairs_mix",
+        "mjlab:flamingo_stairs_blind",
+        "mjlab:flamingo_stairs",
+        "mjlab:flamingo_flat",
     }
-    if any(token in v73_tasks or token.partition("=")[2] in v73_tasks for token in argv[1:]):
-        task_defaults = {
-            "exp_name", "flat_fraction", "stair_num_steps", "stair_levels", "stair_max_height",
-            "stair_max_init_level", "wheel_kd", "total_timesteps", "eval_interval", "save_interval",
-        }
-        defaults = [(flag, value) for flag, value in defaults if flag not in task_defaults]
+    if any(token in legacy_tasks or token.partition("=")[2] in legacy_tasks for token in argv[1:]):
+        defaults.extend([
+            ("exp_name", "flamingo_stairs_mix"),
+            ("flat_fraction", "0.2"),
+            ("stair_num_steps", "10"),
+            ("stair_levels", "10"),
+            ("stair_max_height", "0.16"),
+            ("stair_max_init_level", "2"),
+            ("wheel_kd", "1.5"),
+        ])
     out = list(argv)
     for flag, val in defaults:
         if not _has_flag(out[1:], flag):

@@ -26,8 +26,8 @@ from mjlab.terrains import TerrainEntityCfg
 from mjlab.utils.noise import UniformNoiseCfg
 from mjlab.viewer.viewer_config import ViewerConfig
 
-from .common import mdp
-from .common.robot_cfg import (
+from ..common import mdp
+from ..common.robot_cfg import (
     ACTUATED_JOINTS,
     BASE_BODY,
     LEGS,

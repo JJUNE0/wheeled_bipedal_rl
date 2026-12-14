@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import torch
 
-from mj_lab.robots.flamingo_light.stairs.caster_step_cfg import (
+from mj_lab.robots.flamingo_light.backups.stairs.caster_step_cfg import (
     EDGE_X, WHEEL_RADIUS, FlamingoCasterStepEnvCfg, quat_apply,
 )
 from sacpp.envs.mjlab_env import MjLabEnv
