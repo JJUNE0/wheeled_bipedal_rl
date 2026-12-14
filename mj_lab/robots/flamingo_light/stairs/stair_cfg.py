@@ -747,6 +747,12 @@ def flat_zone_joint_mirror(env) -> torch.Tensor:
     return torch.where(_is_on_flat_zone(env), diff_sq, torch.zeros_like(diff_sq))
 
 
+def flat_zone_base_contact_penalty(env, force_threshold: float = 2.0) -> torch.Tensor:
+    """Protect belly/nose on flat zones; 0 penalty on stairs so front nose pins can freely contact steps."""
+    touching = (mdp.contacts(env, "base") > force_threshold).any(dim=1).float()
+    return torch.where(_is_on_flat_zone(env), touching, torch.zeros_like(touching))
+
+
 def lane_deviation_l2(env) -> torch.Tensor:
     d = mdp.data(env)
     y_err = (d.root_link_pos_w[:, 1] - env.scene.env_origins[:, 1]).abs()
@@ -1379,8 +1385,8 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
             "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
             "lane_deviation_l2": RewardTermCfg(func=lane_deviation_l2, weight=-1.5),
-            # 2. Blind contact-triggered single-leg sequential climbing (casters 100% penalty-free on stairs)
-            "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=2.0),
+            # 2. Blind contact-triggered single-leg sequential climbing (casters & nose pins free on stairs)
+            "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
             "full_airborne": RewardTermCfg(func=full_airborne_penalty, weight=-12.0),
             "both_wheels_airborne": RewardTermCfg(func=both_wheels_airborne_penalty, weight=-4.0),
             "air_wheel_speed_match": RewardTermCfg(func=air_wheel_speed_match_l2, weight=-0.2),
@@ -1410,15 +1416,15 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "zero_command_heading_drift": RewardTermCfg(func=mdp.reward, weight=1.2, params={"kind": "zero_command_heading_drift"}),
             "zero_command_stillness": RewardTermCfg(func=zero_command_stillness_exp, weight=1.0, params={"track_shoulder": False}),
             "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-2.0),
-            # 5. Hardware limits, mild body protection (allows tactile riser contact) & smoothness
+            # 5. Hardware limits, flat-only base protection (nose pins free on stairs) & smoothness
             "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.0),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
-            "base_contact": RewardTermCfg(func=mdp.reward, weight=-1.5, params={"kind": "base_contact_penalty"}),
+            "base_contact": RewardTermCfg(func=flat_zone_base_contact_penalty, weight=-4.0),
             "undesired_contacts": RewardTermCfg(func=mdp.reward, weight=-1.0, params={"kind": "undesired_contacts"}),
             "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.015, params={"kind": "action_rate_l2"}),
             "dof_torques_l2": RewardTermCfg(func=mdp.reward, weight=-2e-5, params={"kind": "joint_torques_l2"}),
             "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-1.5e-7, params={"kind": "joint_acc_l2"}),
-            "termination": RewardTermCfg(func=mdp.reward, weight=-400.0, params={"kind": "termination"}),
+            "termination": RewardTermCfg(func=mdp.reward, weight=-250.0, params={"kind": "termination"}),
         }
 
         super().__init__(
@@ -1490,7 +1496,12 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             curriculum={
                 "stairs_levels": CurriculumTermCfg(
                     func=stairs_terrain_levels,
-                    params={"promotion_steps": min(3, num_steps), "demote_dx": 1.8},
+                    params={
+                        "promotion_steps": min(3, num_steps),
+                        "demote_dx": 1.8,
+                        "challenge_stride": 8,
+                        "challenge_min_height": 0.12,
+                    },
                 ),
             },
             metrics={
@@ -1608,7 +1619,7 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
 
 def make_stair_mix_cfgs(
     num_envs: int,
-    flat_fraction: float = 0.2,
+    flat_fraction: float = 0.25,
     play: bool = False,
     **kwargs,
 ) -> dict:
