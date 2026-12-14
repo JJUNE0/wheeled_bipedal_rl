@@ -389,9 +389,9 @@ def make_sensors(decimation: int = 4) -> tuple:
             name="wheel_height_scan",
             frame=tuple(ObjRef(type="body", name=w, entity="robot") for w in WHEELS),
             ray_alignment="yaw",
-            pattern=RingPatternCfg.single_ring(radius=0.025, num_samples=4),
+            pattern=RingPatternCfg.single_ring(radius=0.012, num_samples=4),
             max_distance=1.5,
-            reduction="min",
+            reduction="max",
             exclude_parent_body=True,
             include_geom_groups=(0,),
         ),
@@ -719,17 +719,27 @@ def alive_upright(env) -> torch.Tensor:
     return mdp.upright(env)
 
 
-def heading_deviation_l2(env) -> torch.Tensor:
-    """Negative heading error during straight climb (zero passive camping reward)."""
+def heading_deviation_l2(env, stair_free_rad: float = 0.50) -> torch.Tensor:
+    """Strict 0 deg heading on flat zones; +-28.6 deg free yaw-pivot deadzone on stairs.
+
+    Flamingo Light's 4-bar legs retract vertically (no hip-pitch swing), so swinging a lifted
+    wheel past a step edge while the stance wheel stays on the lower floor physically requires
+    +-15..25 deg yaw pivot.
+    """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
-    return torch.where(_is_straight_climb(env), yaw_err.square(), torch.zeros_like(yaw_err))
+    on_flat = _is_on_flat_zone(env)
+    stair_excess = (yaw_err.abs() - stair_free_rad).clamp_min(0.0)
+    err = torch.where(on_flat, yaw_err, stair_excess)
+    return torch.where(_is_straight_climb(env), err.square(), torch.zeros_like(err))
 
 
 def ang_vel_z_error_l2(env) -> torch.Tensor:
-    """Negative yaw-rate tracking error (zero passive camping reward)."""
+    """Strict yaw-rate tracking on flat zones (and turning commands); free during straight stair climb."""
     d, v = mdp.data(env), mdp.velocity(env)
-    return (v.command[:, 2] - d.root_link_ang_vel_b[:, 2]).square() * mdp.upright(env)
+    err_sq = (v.command[:, 2] - d.root_link_ang_vel_b[:, 2]).square() * mdp.upright(env)
+    free_pivot = _is_straight_climb(env) & (~_is_on_flat_zone(env))
+    return torch.where(free_pivot, torch.zeros_like(err_sq), err_sq)
 
 
 def flat_zone_orientation_l2(env) -> torch.Tensor:
@@ -891,12 +901,13 @@ class SequentialStepProgress:
         is_second_w = has_first[:, None] & (wheel_idx != self.first_wheel[:, None])
         active = (~has_first[:, None]) | is_second_w
 
-        # Opposite stance wheel must bear load (prevents simultaneous two-wheel bunny-hop credit).
+        # Opposite stance wheel must bear load (prevents simultaneous two-wheel bunny-hop credit);
+        # once first wheel is on the upper tread, allow caster-bridged support while pulling up the 2nd wheel.
         opp_loaded = wheel_fz.flip(dims=(1,)) >= 4.0
         first_on_upper = (
             (ground_z > self.target_tread_z[:, None] - 0.025)
-            & (clearance.abs() < 0.030)
-            & (wheel_fz >= 4.0)
+            & (clearance.abs() < 0.035)
+            & ((wheel_fz >= 4.0) | (caster_fz[:, None] >= 10.0))
         )
         stance = torch.where(has_first[:, None], first_on_upper.flip(dims=(1,)), opp_loaded) & up[:, None]
         shaping_armed = self.contact_armed | has_first
@@ -984,10 +995,13 @@ def full_airborne_penalty(env) -> torch.Tensor:
     return (both_wheels_off & (caster_fz < 3.0)).float()
 
 
-def both_wheels_airborne_penalty(env) -> torch.Tensor:
-    """Penalize lifting both driving wheels off the ground simultaneously (forces sequential stepping)."""
+def both_wheels_airborne_penalty(env, caster_bridge_scale: float = 0.125) -> torch.Tensor:
+    """Block simultaneous two-wheel jumps while allowing gentle caster-bridged weight transfer on stairs."""
     wheel_fz = (-torch.nan_to_num(env.scene["feet"].data.force[..., 2], nan=0.0)).clamp_min(0.0)
-    return ((wheel_fz[:, 0] < 3.0) & (wheel_fz[:, 1] < 3.0)).float()
+    caster_fz = (-torch.nan_to_num(env.scene["casters"].data.force[..., 2], nan=0.0)).clamp_min(0.0).sum(dim=1)
+    both_off = ((wheel_fz[:, 0] < 3.0) & (wheel_fz[:, 1] < 3.0)).float()
+    scale = torch.where(caster_fz >= 10.0, caster_bridge_scale, 1.0)
+    return both_off * scale
 
 
 def caster_step_posture_l2(env, roll_free: float = 0.28, pitch_free: float = 0.36) -> torch.Tensor:
@@ -1406,7 +1420,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "stair_posture_deadzone": RewardTermCfg(
                 func=caster_step_posture_l2,
                 weight=-6.0,
-                params={"roll_free": 0.28, "pitch_free": 0.36},
+                params={"roll_free": 0.32, "pitch_free": 0.42},
             ),
             "ang_vel_pitch_l2": RewardTermCfg(func=mdp.reward, weight=-0.25, params={"kind": "ang_vel_axis_l2", "axis": 1}),
             "ang_vel_roll_l2": RewardTermCfg(func=mdp.reward, weight=-0.15, params={"kind": "ang_vel_axis_l2", "axis": 0}),

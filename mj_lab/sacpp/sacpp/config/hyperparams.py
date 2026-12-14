@@ -321,8 +321,6 @@ class FlamingoStairArgs(MjLabArgs):
     stair_tread_max: float = 0.38
     stair_max_init_level: int = 3
     flat_fraction: float = 0.25
-    v_min: float = -25.0
-    v_max: float = 40.0
     total_timesteps: int = 100000
     eval_interval: int = 2500
     save_interval: int = 2500
