@@ -768,12 +768,31 @@ def flat_zone_base_contact_penalty(env, force_threshold: float = 2.0) -> torch.T
     return torch.where(_is_on_flat_zone(env), touching, torch.zeros_like(touching))
 
 
-def lane_deviation_l2(env, l1_weight: float = 0.25) -> torch.Tensor:
-    """Strong lateral y-centerline penalty (quadratic + L1 so even 10-20 cm sideways drift corrects promptly)."""
-    d = mdp.data(env)
-    y_err = (d.root_link_pos_w[:, 1] - env.scene.env_origins[:, 1]).abs()
-    pen = y_err.square() + l1_weight * y_err
-    return torch.where(_is_straight_climb(env), pen, torch.zeros_like(pen))
+class LateralDriftPenalty:
+    """Penalize lateral y drift relative to each episode's spawn_y (blind-compatible straightness).
+
+    Measuring relative to env_origins[:, 1] unfairly taxes the blind Actor for random
+    y_spawn in [-0.25, +0.25] m; measuring |y - spawn_y| is 0 at spawn and 0 when driving straight.
+    """
+
+    def __init__(self, cfg, env):
+        del cfg
+        self.spawn_y = torch.zeros(env.num_envs, device=env.device)
+        self.initialized = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+
+    def reset(self, env_ids=None):
+        ids = slice(None) if env_ids is None else env_ids
+        self.spawn_y[ids] = 0.0
+        self.initialized[ids] = False
+
+    def __call__(self, env, l1_weight: float = 0.25):
+        y = torch.nan_to_num(mdp.data(env).root_link_pos_w[:, 1], nan=0.0)
+        first = ~self.initialized
+        self.spawn_y = torch.where(first, y, self.spawn_y)
+        self.initialized[:] = True
+        y_err = (y - self.spawn_y).abs()
+        pen = y_err.square() + l1_weight * y_err
+        return torch.where(_is_straight_climb(env) & ~first, pen, torch.zeros_like(pen))
 
 
 def stair_lateral_vel_l2(env) -> torch.Tensor:
@@ -1231,7 +1250,9 @@ def metric_single_lift(env) -> torch.Tensor:
 
 
 def metric_lane_err_m(env) -> torch.Tensor:
-    return (mdp.data(env).root_link_pos_w[:, 1] - env.scene.env_origins[:, 1]).abs()
+    term = env.reward_manager.get_term_cfg("lane_deviation_l2").func
+    y = torch.nan_to_num(mdp.data(env).root_link_pos_w[:, 1], nan=0.0)
+    return torch.where(term.initialized, (y - term.spawn_y).abs(), torch.zeros_like(y))
 
 
 def metric_yaw_abs_deg(env) -> torch.Tensor:
@@ -1420,7 +1441,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
             "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
             "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
-            "lane_deviation_l2": RewardTermCfg(func=lane_deviation_l2, weight=-6.0, params={"l1_weight": 0.25}),
+            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-5.0, params={"l1_weight": 0.25}),
             "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-2.5),
             # 2. Blind contact-triggered single-leg sequential climbing (casters & nose pins free on stairs)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
