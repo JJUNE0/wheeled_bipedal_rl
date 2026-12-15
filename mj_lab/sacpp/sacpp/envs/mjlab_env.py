@@ -585,6 +585,34 @@ def make_mjlab_env(args, device: str):
     task = args.env_name.removeprefix("mjlab:")
     action_bounds = getattr(args, "action_bounds", 1.0)
 
+    if task == "flamingo_v73_chn4_stairs_mix":
+        from mj_lab.robots.flamingo_light.stairs.v73_chn4_stairs_cfg import make_v73_chn4_stairs_mix_cfgs
+
+        cfgs = make_v73_chn4_stairs_mix_cfgs(
+            num_envs=args.num_envs,
+            flat_fraction=getattr(args, "flat_fraction", 0.25),
+            play=False,
+            num_steps=getattr(args, "stair_num_steps", 10),
+            stair_levels=getattr(args, "stair_levels", 8),
+            stair_min_height=0.05 if getattr(args, "stair_min_height", None) is None else float(args.stair_min_height),
+            stair_max_height=getattr(args, "stair_max_height", 0.19),
+            stair_tread_min=getattr(args, "stair_tread_min", 0.28),
+            stair_tread_max=getattr(args, "stair_tread_max", 0.38),
+            stair_max_init_level=getattr(args, "stair_max_init_level", 2),
+            shoulder_kp=getattr(args, "shoulder_kp", 81.5),
+            shoulder_kd=getattr(args, "shoulder_kd", 1.12),
+            shoulder_effort=getattr(args, "shoulder_effort", 35.0),
+            shoulder_armature=getattr(args, "shoulder_armature", 0.040),
+            shoulder_back_emf_slope=getattr(args, "shoulder_back_emf_slope", 1.65),
+            wheel_kd=getattr(args, "wheel_kd", 0.84),
+            wheel_effort=getattr(args, "wheel_effort", 17.0),
+            delay_min_lag=getattr(args, "delay_min_lag", 0),
+            delay_max_lag=getattr(args, "delay_max_lag", 3),
+        )
+        for i, cfg in enumerate(cfgs.values()):
+            cfg.seed = args.seed + i
+        return MixedMjLabEnv({name: MjLabEnv(cfg, device=device, action_bounds=action_bounds) for name, cfg in cfgs.items()})
+
     if task in ("flamingo_stair", "flamingo_stair_mix", "flamingo_v73_flat", "flamingo_v73_jump"):
         from mj_lab.robots.flamingo_light.stairs.stair_cfg import (
             FlamingoFlatEnvCfg,

@@ -136,6 +136,7 @@ def get_args():
             "mjlab:flamingo_stair_mix": FlamingoStairMixArgs,
             "mjlab:flamingo_v73_flat": FlamingoStairArgs,
             "mjlab:flamingo_v73_jump": FlamingoJumpArgs,
+            "mjlab:flamingo_v73_chn4_stairs_mix": FlamingoV73Chn4StairsMixArgs,
             "mjlab:flamingo_caster_step": MjLabArgs,
             "mjlab:flamingo_stairs_mix": FlamingoStairsMixArgs,
             "mjlab:flamingo_stairs_real_mix": FlamingoStairsRealMixArgs,
@@ -352,6 +353,27 @@ class FlamingoJumpArgs(FlamingoStairArgs):
     wheel_kd: float = 0.84
     wheel_effort: float = 17.0
     total_timesteps: int = 30000
+
+
+@dataclass
+class FlamingoV73Chn4StairsMixArgs(FlamingoJumpArgs):
+    """v7.3 bilateral bunny-hop stairs (5..19 cm) + flat mix calibrated to real CHN4 SysID (0..15 ms delay)."""
+
+    env_name: str = "mjlab:flamingo_v73_chn4_stairs_mix"
+    exp_name: str = "flamingo_v73_chn4_stairs"
+    flat_fraction: float = 0.25
+    stair_num_steps: int = 10
+    stair_levels: int = 8  # 5, 7, 9, 11, 13, 15, 17, 19 cm
+    stair_min_height: float | None = 0.05
+    stair_max_height: float = 0.19
+    stair_tread_min: float = 0.28
+    stair_tread_max: float = 0.38
+    stair_max_init_level: int = 2
+    delay_min_lag: int = 0  # 0 ms
+    delay_max_lag: int = 3  # 15 ms (centered on measured ~5 ms = 1 substep)
+    total_timesteps: int = 60000
+    eval_interval: int = 2500
+    save_interval: int = 2500
 
 
 @dataclass

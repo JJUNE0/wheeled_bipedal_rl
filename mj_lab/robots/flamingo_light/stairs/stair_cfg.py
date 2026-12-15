@@ -226,12 +226,14 @@ def make_v73_robot_cfg(
     with_nose_pins: bool = True,
     shoulder_armature: float = 0.01,
     shoulder_back_emf_slope: float = 0.0,
+    delay_min_lag: int = DELAY_LAGS[0],
+    delay_max_lag: int = DELAY_LAGS[1],
 ) -> EntityCfg:
-    """Flamingo Light v7.3 hardware entity (nose pins restored, fake MuJoCo stops removed)."""
+    """Flamingo Light v7.3 hardware entity (nose pins optional, fake MuJoCo stops removed)."""
     xml_name = ROBOT_XML_WITH_NOSE_PINS if with_nose_pins else "flamingo_light_v73.xml"
     packet_common = dict(
-        delay_min_lag=DELAY_LAGS[0],
-        delay_max_lag=DELAY_LAGS[1],
+        delay_min_lag=delay_min_lag,
+        delay_max_lag=delay_max_lag,
         delay_hold_prob=1.0,
         packet_substeps=decimation,
         frictionloss=0.0,
