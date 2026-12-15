@@ -1,0 +1,1 @@
+../../isaaclab/scripts/play_transfer_physx.py

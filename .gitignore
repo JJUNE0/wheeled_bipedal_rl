@@ -11,3 +11,4 @@ docs/exp/
 sim2sim/.ros2/
 MUJOCO_LOG.TXT
 .vscode/
+artifacts/benchmark_3sim/

@@ -1,0 +1,1 @@
+../../newton/scripts/verify_kamino_dynamics.py

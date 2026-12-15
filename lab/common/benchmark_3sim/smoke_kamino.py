@@ -1,0 +1,1 @@
+../../newton/scripts/smoke_kamino.py

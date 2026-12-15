@@ -1,5 +1,11 @@
 # Flamingo Light (CHN4) 3-Simulator 1:1 비교 벤치마크 실행 계획 (`mjlab` vs `IsaacLab-PhysX` vs `IsaacLab3-Newton`)
 
+> **학습 실행 현황 (2026-12-15)**: 사용자 지정 순서대로 mjlab 이전 → Newton 학습 연결 → PhysX 학습 연결을 수행했다. 코드는 `lab/{mj_lab,newton,isaaclab,common}`으로 관리하며 기존 `mj_lab` 경로는 호환 링크다. 세 엔진 모두 SAC++ seed 42, 256 envs, 30,000 vector steps(각 7,680,000 transitions)의 첫 학습을 실행한다. 공통 flat 태스크는 Actor 69 / Critic 27 및 동일 27개 보상이다. 64-env 실제 종료/timeout/replay/DR 시험과 각 엔진의 128-step learner 시험을 통과했다. 세 학습 모두 1천만 transition RAM-mapped replay를 사용한다. 이전 `pilot_*` 실행은 사전 검증 기록으로 보존하며 현재 실행은 `lab/logs/train_{mjlab,newton,physx}_seed42`다. [실행·제약·재현 안내](lab/README.md). 이 첫 seed 실행은 전체 3-seed/엄격한 물리 패리티 연구 완료를 의미하지 않는다.
+
+> **이전 단계 — 기존 정책 배포 (2026-12-15)**: SAC++ 학습 연결 전에 mjlab의 기존 **`flat_s2_20000.onnx`**를 IsaacLab-PhysX 및 IsaacLab3-Newton에 추론 배포해 확인했다. 정책 해시 `b08a3e4cecbc3cde83e4fb89b5926e2663d0738eebb5d7a5ad74628ff8084c02`, 배포 설정 `flat_s2_20k.yaml`. 당시 설정의 10초 zero-command 결과는 [배포 기록](docs/benchmark_3sim/policy_transfer.md)에 보존한다. 현재 우선순위는 위의 새 SAC++ 학습이며 기존 ONNX에서 이어 학습하지 않는다.
+
+> **2026-12-15 사용자 결정 — 기존 USD 재사용**: Section 1-2 / Phase 0 / Gotcha 4의 **필수 XML→USD 재변환 지시를 대체**한다. 기존 `v03_0_2` USD를 보존하고 `mj_lab/scripts/benchmark_3sim/prepare_usd.py`로 보정 레이어를 생성한다. 링크 질량은 v73 기준으로 맞추고 관성은 기존 USD 값에 질량비를 적용한다. 기존 CoM·관성축·기하를 유지하므로 **완전한 동일 모델 패리티는 아직 성립하지 않는다**. DR 적용만으로 이 차이가 없어지는 것은 아니다. 숄더 하드 리밋·내장 drive 해제, 기존 4-bar 연결 보존 및 Newton용 메쉬 충돌 API 보정을 포함한다. 자세한 실행법·검증 범위는 [USD 재사용 기록](docs/benchmark_3sim/usd_reuse.md)을 따른다. 엔진 구동/Phase 1 응답 검증은 계속 필요하다. 작업은 현재 `cory` 워크트리에서 진행한다.
+
 > **목적**: 실기 CHN4에서 동정(SysID)한 정확한 물리 모델(`armature=0.040`, `frictionloss=2.0`, `damping=0.45`, **4-Quadrant BLDC Back-EMF `1.65`**, `wheel_kd=0.84`, **`0~15 ms` 지연**, `8.73 kg`)을 기준으로, **완전히 동일한 로봇·관측·행동·보상·도메인 랜덤화·RL 알고리즘** 아래에서 **`mjlab` / `IsaacLab (PhysX)` / `IsaacLab 3.0 (Newton)`** 3개 시뮬레이터의 **학습 속도·수렴 안정성·`sim2sim` 정지/브레이킹/주행 품질·실기 CHN4 전이 성능**을 공정 비교한다.
 
 ---
@@ -25,10 +31,10 @@
 
 ### 1-1. 실험 범위 & 알고리즘 통일
 - **대상 태스크**: **평지 제자리 정지 + 저속/고속 브레이킹 + 직진/회전 주행** (`flat_s3`, 점프/계단 제외 — 하드웨어 데미지 없이 실기 A/B/C 테스트 가능)
-- **RL 알고리즘 (착수 전 1개 확정 필수)**:
-  - **옵션 A (추천 — 실기 검증 빠름 & `mjlab` 기준선과 직접 연결)**: **3개 엔진 모두 `SAC++` (`mj_lab/sacpp`)** 통일.
-    - 주의: `mj_lab/sacpp/sacpp/envs/isaaclab.py`는 IsaacLab `auto_reset=True` 이슈로 terminal raw obs가 reset obs로 대체됨(Issue #1362). 공정 비교 시 `mjlab`에서도 동일 조건 체크하거나 IsaacLab wrapper에서 `extras["observations"]["terminal"]` 추출 필요.
-  - **옵션 B (학술 벤치마크 표준 — 구현 리스크 최소)**: **3개 엔진 모두 `RSL-RL PPO`** 통일 (`IsaacLab` / `IsaacLab 3.0` 네이티브 지원, `mjlab`도 `rsl-rl-lib` 바로 연동 가능; `num_envs=4096`, 동일 Actor/Critic MLP `512-256-128`, 동일 obs normalizer, 동일 프레임 수 예: `100M` frames, 3 seeds: `42, 43, 44`).
+- **RL 알고리즘 (2026-12-15 사용자 확정)**:
+  - **3개 엔진 모두 `SAC++` (`mj_lab/sacpp`)로 우선 진행**. PPO는 이번 실행 대상에서 제외한다.
+  - **학습 전 필수 수정**: 현재 `mj_lab/sacpp/sacpp/envs/isaaclab.py`는 종료 시 reset obs를 replay의 next obs로 반환한다. 환경에서 reset 직전 Actor/Critic 관측을 캡처하고 wrapper/replay까지 전달해야 한다. `extras["observations"]["terminal"]` 키가 기본 제공된다고 가정하지 말 것. 종료와 timeout의 bootstrap 처리를 mjlab과 동일하게 검증한다.
+  - Actor/Critic 구조, obs normalizer, replay/update 비율, 동일 프레임 예산 및 seeds `42, 43, 44`는 실제 SAC++ 기준선 설정을 기준으로 3개 엔진에 통일한다. `30k` iteration만으로 동일 프레임 예산이라고 간주하지 않는다.
   - **실무 제안**: **`IsaacLab 3.0` 한 코드베이스 안에서 `isaaclab_physx` vs `isaaclab_newton`**을 먼저 동일 코드로 돌리고, **`mjlab`**과 비교하면 환경 구현 불일치 리스크가 절반 이하로 줄어든다.
 - **Newton 물리 솔버 선택**:
   - **1순위 (`KaminoSolverCfg`)**: Newton 네이티브 **폐루프(4-bar loop-closure FK) 전용 솔버** → 진짜 서로 다른 물리엔진 3종(`MuJoCo-Warp` vs `PhysX` vs `Kamino`) 비교.
@@ -40,7 +46,7 @@
 - **시뮬레이션 주기**: 물리 `dt = 0.005 s` (`200 Hz`), 정책 `decimation = 4` (`50 Hz`, `0.02 s`), 에피소드 길이 `18.0 s` (`900 steps`).
 - **기본 자세**: `DEFAULT_SHOULDER_Q = -0.62 rad`, `NOMINAL_BASE_HEIGHT = 0.269 m`.
 
-### 1-3. 관측 공간 (69-dim Blind Actor / 71~75-dim Privileged Critic)
+### 1-3. 관측 공간 (공통 flat 태스크: 69-dim Blind Actor / 27-dim Privileged Critic)
 SDK(`sdk/flamingo_light/f4_light_sdk/extensions/observation.py`) 및 `mj_lab/robots/flamingo_light/common/mdp.py`와 **비트 단위 일치**:
 
 - **Actor (`policy`, `23 × 3 history = 69-dim`, flatten)**:
@@ -116,6 +122,7 @@ SDK(`sdk/flamingo_light/f4_light_sdk/extensions/observation.py`) 및 `mj_lab/rob
 ## 2. 단계별 실행 계획 (Phase 0 ~ Phase 5)
 
 ### Phase 0. 기준 로봇 에셋 통일 (`XML → USD`) & 기하 검증
+- **진행 현황 (2026-12-15)**: 기존 USD 보정 후 PhysX/Kamino 고정·자유 베이스 각각 1초 구동 완료. 4-bar 연결은 유지되나, 접촉/기준 자세 패리티는 미통과 상태. [스모크 결과 및 남은 문제](docs/benchmark_3sim/smoke_results.md)를 먼저 확인할 것. 이후 Phase 0은 문서 상단의 기존 USD 재사용 결정을 따른다.
 - **작업**:
   1. `/home/cocel/IsaacLab3/.venv/bin/python`의 `mujoco-usd-converter`를 사용해 `assets/flamingo_light_v01_2_2/assets/xml/flamingo_light_v73.xml`을 USD(`flamingo_light_v73.usd`)로 변환.
   2. 변환된 USD에서 아래 5가지를 자동 스크립트로 확인:
@@ -141,7 +148,7 @@ SDK(`sdk/flamingo_light/f4_light_sdk/extensions/observation.py`) 및 `mj_lab/rob
 ### Phase 2. `mjlab` 기준선 (`flat_s3`) 구현 & 학습
 - **작업**:
   1. `mj_lab/robots/flamingo_light/stairs/stair_cfg.py` (또는 신규 `flat_chn4_cfg.py`)에 **`FlamingoFlatEnvCfg` + CHN4 풀 SysID DR (`armature 0.018..0.052`, `fric 0.3..3.5`, `damp 0.10..0.80`, `4-Q Back-EMF 0.80..2.20`, `wheel_kd 0.84 × (0.83..1.65)`, `delay 0..3 substeps`, `mass +2.5..+4.8 kg`, `flamingo_light_v73.xml`)**을 적용한 `mjlab:flamingo_v73_chn4_flat` 태스크 추가.
-  2. 확정된 RL 알고리즘(`SAC++` 또는 `RSL-RL PPO`)으로 `30k` (또는 동일 프레임 예산) × `3 seeds (42, 43, 44)` 학습 + W&B 로깅 (`--use_wandb`).
+  2. 확정된 `SAC++`로 동일 프레임 예산 × `3 seeds (42, 43, 44)` 학습 + W&B 로깅 (`--use_wandb`). 실제 환경 transition 수를 기록해 비교한다.
   3. 학습 중 wall-clock 시간, `steps/sec (FPS)`, VRAM 사용량, `eval_return` 커브 기록.
   4. 체크포인트 ONNX export (`69 → 4`, obs normalizer fused).
 - **Pass Gate**: `sim2sim --physics identified` (`5 ms`)에서 정지 `drift < 3 cm, wv < 0.35, wy < 0.05`, 4종 브레이킹(`-0.30, +0.10, +0.15, +0.50 → 0`) & 요(`±0.8`) 전부 통과.
@@ -156,6 +163,8 @@ SDK(`sdk/flamingo_light/f4_light_sdk/extensions/observation.py`) 및 `mj_lab/rob
 - **Pass Gate**: 관측/보상 패리티 테스트 통과 + 3 seeds 학습 완료 + ONNX export 후 `sim2sim` 로드 성공.
 
 ### Phase 4. `IsaacLab 3.0` (Newton) 1:1 동일 환경 이식 & 학습
+- **추가 물리 검증 (2026-12-15)**: 질량·관성·CoM 및 64개 독립 world의 기계 파라미터 응답, 지면 마찰 응답, PacketPd의 12개 계수/토크/지연 시험을 검증했다. Flamingo 전체 모델의 USD→Newton→Kamino 값을 점검하고 관절 마찰·감쇠를 native 적용으로 전환, 캐스터 armature/damping을 각각 0.001로 수정했다. [물리 검증 기록](docs/benchmark_3sim/newton_physics_audit.md). 64-world fixture와 실제 64-Flamingo DR 환경 구현은 구분할 것.
+- **지원 검증 완료 (2026-12-15)**: 설치된 Kamino에서 armature·native damping·Coulomb friction의 7개 해석해 응답 시험 및 armature `0.040→0.052` 런타임 변경 시험 통과. IsaacLab3 Flamingo의 실제 native model에 숄더 `0.040` / 바퀴 `0.010` 적용 확인. [근거와 재현 명령](docs/benchmark_3sim/kamino_dynamics_support.md). 이전 정책 전이 결과는 Newton armature=0 실행이므로 수정 설정으로 재평가해야 한다.
 - **작업**:
   1. `/home/cocel/IsaacLab3`에서 Phase 3와 동일한 태스크 구조를 `isaaclab_newton` 백엔드(`KaminoSolverCfg` 1순위; 만약 Kamino에서 4-bar 또는 contact sensor 호환 이슈 발생 시 즉시 원인을 기록하고 `MJWarpSolverCfg` 및/또는 해결 패치 적용)로 구성.
   2. Phase 1에서 검증된 물리 파라미터 매핑(`armature`, `frictionloss`, `damping`, mass/inertia DR, `geom_friction`)이 GPU per-env로 실제 적용되는지 스모크 테스트로 확인 (env별 분산 print 필수!).
@@ -188,12 +197,14 @@ SDK(`sdk/flamingo_light/f4_light_sdk/extensions/observation.py`) 및 `mj_lab/rob
 5. **ONNX 입출력 정규화 일치**: `mjlab` SAC++ ONNX는 obs normalizer가 그래프 안에 **fused** 돼 있으며, `sdk` / `sim2sim`의 `RampedPolicy`는 정규화되지 않은 raw 69-dim obs를 그대로 ONNX에 넣는다. `IsaacLab` / `IsaacLab 3.0` (`RSL-RL` 또는 `SAC++`)에서도 반드시 obs normalizer를 ONNX 내부에 fuse해 내보내고, `onnxruntime` CPU에서 `PyTorch vs ONNX` 출력 오차 `< 1e-5`를 검증할 것.
 6. **`brake_shoulder_target` import 경로**: `wheeled_bipedal_rl` 런타임 레포는 `sdk.flamingo_light.f4_light_sdk.extensions.shoulder_guard`, 워크트리 `cory`는 `sim2real.ws_jy_v73.shoulder_guard`에 위치함 (`try/except` 양쪽 호환 유지).
 7. **실기 지연 기준**: 기존 `15~20 ms`는 과대추정이었고, 19회 점프 첫 20ms 스텝 응답 실측 결과 실제 지연은 **`~3~5 ms` (`1 substep`)** (SDK 루프 `1.47 ms`). `identified.yaml`은 이미 `delay_ms: 5`로 교정 완료됨. 학습 DR은 **`0~15 ms` (`0~3 substeps`)** 유지.
-8. **IsaacLab `auto_reset` terminal obs 이슈 (`SAC++` 선택 시)**: `mj_lab/sacpp/sacpp/envs/isaaclab.py`는 종료 틱의 terminal obs를 잃어버리는 제한이 있으므로, `SAC++`로 비교할 경우 terminal obs 복구 패치를 넣거나, 알고리즘 차이를 원천 차단하려면 **`RSL-RL PPO`로 3개 엔진을 통일**하는 편이 훨씬 깔끔하다.
+8. **IsaacLab `auto_reset` terminal obs 이슈 (`SAC++` 확정)**: `mj_lab/sacpp/sacpp/envs/isaaclab.py`가 reset obs를 replay의 next obs로 쓰는 것을 코드에서 확인했다. 환경의 reset 직전 Actor/Critic 관측 캡처 및 wrapper/replay 연결을 구현하고, termination/timeout bootstrap 테스트를 통과한 뒤 학습한다. PPO로 자동 전환하지 않는다.
 
 ---
 
 ## 4. 다음 에이전트 착수 시 첫 3단계 체크리스트
 
-- [ ] 사용자에게 미확정 1건 최종 확인: **공통 RL 알고리즘 (`RSL-RL PPO` vs `SAC++`)** 및 **Newton 솔버 (`Kamino` 우선 + `MJWarp` 보조 여부)**
+- [x] 공통 RL 알고리즘: **SAC++ 우선 진행** (2026-12-15 사용자 확정)
+- [ ] Newton 솔버 구성: `Kamino` 우선 + `MJWarp` 보조 여부 미확정
+- [ ] SAC++ IsaacLab terminal Actor/Critic obs 캡처 및 replay/timeout 처리 검증
 - [ ] Phase 0 실행: `flamingo_light_v73.xml` → `flamingo_light_v73.usd` 변환 및 3개 엔진 스폰/4-bar 패리티 확인
 - [ ] Phase 1 실행: 오픈루프 스텝 응답 + 실기 로그 리플레이 3개 엔진 패리티 검증 통과 후 Phase 2~5 순차 진행

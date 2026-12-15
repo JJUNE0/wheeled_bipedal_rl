@@ -1,0 +1,1 @@
+../../isaaclab/scripts/smoke_physx.py

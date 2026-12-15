@@ -2,6 +2,8 @@
 
 TITA, Flamingo Light, Unitree Go2의 **mjlab (MuJoCo Warp)** 기반 학습 및 **MuJoCo Sim2Sim** 검증 코드입니다. TITA는 FlashSAC, Flamingo Light는 SAC++, Go2는 SAC++와 보행 비교용 FlashSAC·PPO를 사용합니다.
 
+Flamingo CHN4의 3개 엔진 공통 SAC++ 학습은 [`lab/README.md`](lab/README.md)를 참고하세요. mjlab, IsaacLab PhysX, IsaacLab3 Newton/Kamino를 같은 진입점에서 실행합니다.
+
 ## 디렉토리 구조
 
 ```text
@@ -154,3 +156,9 @@ python sim2sim/sim2sim_ros2_jazzy/launch/sim2sim.launch.py \
 Go2 기립 정책의 CPU 재생은 `python sim2sim/go2_stand.py /path/to/stand_checkpoint.pt`로 실행합니다. ROS 2 런처에서는 `--robot go2` 또는 `--robot flamingo_light`와 `--ckpt /path/to/policy.pt`를 지정합니다.
 
 Flamingo Light Sim2Sim도 `FLAMINGO_ASSET_DIR`에서 모델을 읽을 수 있습니다. 학습 및 실기 실행에 필요한 Flamingo 메시와 신규 학습 체크포인트는 각각 기존 모델 번들과 학습 결과에서 가져옵니다. 실기 실행 설정은 [sim2real](sim2real/)의 버전별 README를 참고합니다.
+## 통합 학습 (`lab/`)
+
+The three-backend Flamingo SAC++ workflow is managed under [`lab/`](lab/README.md):
+`lab/mj_lab`, `lab/newton`, `lab/isaaclab`, and shared `lab/common` code.
+Existing `mj_lab` imports and commands remain available through compatibility links.
+Run `python3 lab/status.py` from this worktree to inspect the active seed-42 jobs.

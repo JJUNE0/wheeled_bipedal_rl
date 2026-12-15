@@ -1,0 +1,1 @@
+../../newton/scripts/play_transfer_kamino.py

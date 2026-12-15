@@ -1,0 +1,1 @@
+../../newton/scripts/verify_newton_contact.py
