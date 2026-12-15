@@ -93,8 +93,8 @@ class JumpVelocityCommandCfg(mdp.VelocityCommandCfg):
     low_speed_prob: float = 0.25
     low_speed_range: tuple[float, float] = (0.06, 0.22)
     pulse_delay_range: tuple[float, float] = (0.7, 1.4)
-    pulse_duration_range: tuple[float, float] = (0.40, 0.75)
-    long_hold_prob: float = 0.12
+    pulse_duration_range: tuple[float, float] = (0.25, 0.55)
+    long_hold_prob: float = 0.10
     long_hold_duration_range: tuple[float, float] = (1.5, 2.4)
 
     def build(self, env):
@@ -357,40 +357,44 @@ class JumpCycleReward:
 
         active = self.cycle_active & (up > 0.0)
 
-        # 1) One-time monotonic crouch depth bootstrap (before takeoff, no caster touch).
+        # 1) One-time monotonic GROUNDED crouch depth bootstrap (both wheels loaded -> blocks free-fall leg yank!).
         # DEFAULT_SHOULDER_Q = -0.62; casters touch ground near q_sh = 0.00 -> target full crouch at -0.12 (+0.50 rad).
+        both_wheels_grounded = (wheel_fz[:, 0] >= 5.0) & (wheel_fz[:, 1] >= 5.0)
         crouch_frac = ((q_mean - DEFAULT_SHOULDER_Q) / 0.50).clamp(0.0, 1.0)
-        crouch_ok = active & (~self.has_launched) & (caster_fz < 3.0)
+        crouch_ok = active & (~self.has_launched) & both_wheels_grounded & (caster_fz < 3.0)
         crouch_gain = torch.where(crouch_ok, (crouch_frac - self.crouch_peak).clamp_min(0.0), 0.0)
         self.crouch_peak = self.crouch_peak + crouch_gain
 
-        # 2) One-time monotonic explosive upward takeoff velocity (up to 2.0 m/s).
-        vz_frac = (vz_w / 2.0).clamp(0.0, 1.0)
-        vz_ok = active & (caster_fz < 3.0)
+        # 2) One-time monotonic explosive upward takeoff speed THROUGH standing height (base_z >= 0.255 m).
+        # Gating by base_z >= 0.255 blocks farming vz by merely standing back up slowly from a crouch.
+        vz_frac = ((vz_w - 0.30) / 1.70).clamp(0.0, 1.0)
+        vz_ok = active & (base_z >= 0.255) & (caster_fz < 3.0)
         vz_gain = torch.where(vz_ok, (vz_frac - self.vz_peak).clamp_min(0.0), 0.0)
         self.vz_peak = self.vz_peak + vz_gain
 
-        # 3) One-time monotonic true CoM apex rise above standing (0.285 m -> 0.42+ m; blocks lazy knee-tuck hack!).
+        # 3) One-time monotonic true CoM apex rise above standing (0.285 m -> 0.42+ m).
         apex_rise = (base_z - NOMINAL_BASE_HEIGHT).clamp_min(0.0)
         apex_frac = ((base_z - 0.285) / 0.135).clamp(0.0, 1.20)
         apex_gain = torch.where(active, (apex_frac - self.apex_peak_frac).clamp_min(0.0), 0.0)
         self.apex_peak_frac = self.apex_peak_frac + apex_gain
         self.apex_peak_rise_m = torch.where(active, torch.maximum(self.apex_peak_rise_m, apex_rise), self.apex_peak_rise_m)
 
-        # 4) One-time monotonic BOTH-wheel ground clearance (linear up to 27.6 cm; no narrow height-matching trap).
+        # 4) One-time monotonic BOTH-wheel ground clearance ONLY during true upward flight (base_z >= 0.285 m or launched).
+        # Completely blocks free-fall knee-tuck hack (where base_z drops to ~0.22 m while clr=10 cm).
+        true_flight = active & ((base_z >= 0.285) | self.has_launched)
         clr_frac = (both_clr / 0.24).clamp(0.0, 1.15)
-        clr_gain = torch.where(active, (clr_frac - self.clr_peak_frac).clamp_min(0.0), 0.0)
+        clr_gain = torch.where(true_flight, (clr_frac - self.clr_peak_frac).clamp_min(0.0), 0.0)
         self.clr_peak_frac = self.clr_peak_frac + clr_gain
-        self.clr_peak_m = torch.where(active, torch.maximum(self.clr_peak_m, both_clr), self.clr_peak_m)
-        self.has_launched = self.has_launched | (active & (self.clr_peak_m >= 0.05))
-        self.airborne_now = both_clr >= 0.025
+        self.clr_peak_m = torch.where(true_flight, torch.maximum(self.clr_peak_m, both_clr), self.clr_peak_m)
+        # Latch has_launched ONLY when robot genuinely launches upward (base_z >= 0.295 m AND both wheels >= 4 cm off ground).
+        self.has_launched = self.has_launched | (active & (base_z >= 0.295) & (both_clr >= 0.04))
+        self.airborne_now = (both_clr >= 0.025) & (base_z >= 0.285)
 
         # 5) Clean upright 2-wheel landing completion bonus (monotonically scales with apex + wheel clearance).
         clean_touch = (
             active
             & self.has_launched
-            & (wheel_fz[:, 0] >= 5.0)
-            & (wheel_fz[:, 1] >= 5.0)
+            & both_wheels_grounded
             & (caster_fz < 3.0)
             & (tilt < 0.38)
         )
@@ -414,8 +418,8 @@ class JumpCycleReward:
 
         event_rew = (
             0.50 * crouch_gain
-            + 1.50 * vz_gain
-            + 4.00 * apex_gain
+            + 2.00 * vz_gain
+            + 5.00 * apex_gain
             + 5.00 * clr_gain
             + complete_bonus
         ) / dt
