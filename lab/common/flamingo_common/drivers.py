@@ -174,12 +174,56 @@ class Physics:
                 force_threshold=0.0,
             )
         )
+        assets = (self.robot.cfg, AssetBaseCfg(prim_path="/World/Ground"))
+        shared = (1,)
+        if getattr(self.args, "record_camera", False):
+            from isaaclab.sensors import Camera, CameraCfg
+            from isaaclab_newton.renderers import NewtonWarpRendererCfg
+            from pxr import UsdGeom
+
+            # Render-only metre grid makes translation visible in a tracking shot.
+            # No CollisionAPI or rigid body is attached to these thin ribbons.
+            vertices, indices = [], []
+            for line in range(-20, 21):
+                for axis in (0, 1):
+                    corners = [
+                        (-20, line - 0.004),
+                        (20, line - 0.004),
+                        (20, line + 0.004),
+                        (-20, line + 0.004),
+                    ]
+                    if axis:
+                        corners = [(y, x) for x, y in corners]
+                    offset = len(vertices)
+                    vertices.extend((x, y, 0.0002) for x, y in corners)
+                    indices.extend(range(offset, offset + 4))
+            grid = UsdGeom.Mesh.Define(self.sim.stage, "/World/RecordingGrid")
+            grid.CreatePointsAttr(vertices)
+            grid.CreateFaceVertexCountsAttr([4] * (len(vertices) // 4))
+            grid.CreateFaceVertexIndicesAttr(indices)
+            grid.CreateDisplayColorAttr([(0.28, 0.31, 0.35)])
+
+            self.camera = Camera(
+                CameraCfg(
+                    prim_path="/World/RecordingCamera",
+                    update_period=0.0,
+                    height=544,
+                    width=960,
+                    data_types=["rgb"],
+                    spawn=sim_utils.PinholeCameraCfg(
+                        focal_length=20.0, clipping_range=(0.01, 50.0)
+                    ),
+                    renderer_cfg=NewtonWarpRendererCfg(enable_shadows=True),
+                )
+            )
+            assets += (self.camera.cfg, AssetBaseCfg(prim_path="/World/RecordingGrid"))
+            shared += (2, 3)
         self.sim.set_clone_plan(
             make_clone_plan(
-                (self.robot.cfg, AssetBaseCfg(prim_path="/World/Ground")),
+                assets,
                 ((0,),),
                 self.n,
-                shared_assets=(1,),
+                shared_assets=shared,
                 positions=self.origins.cpu().numpy(),
             )
         )
