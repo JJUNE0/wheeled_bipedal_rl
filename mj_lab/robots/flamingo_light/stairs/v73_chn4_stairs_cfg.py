@@ -20,20 +20,23 @@ Combines:
 
 from __future__ import annotations
 
+import torch
 from mjlab.envs.mdp import dr
 from mjlab.managers import EventTermCfg, RewardTermCfg, SceneEntityCfg
 
 from ..backups.stairs.real_v73_cfg import (
     FlamingoLightFlatRealV73FlatFixEnvCfg,
     FlamingoLightStairsRealV73FlatFixEnvCfg,
+    _is_moving_cmd,
 )
 from ..backups.stairs.stairs_env_cfg import (
     set_stair_levels,
     set_stair_num_steps,
     set_stair_tread_range,
 )
+from ..backups.stairs.stairs_mdp import _scan_hit_z, _step_ahead_height
 from ..common import mdp
-from ..common.robot_cfg import DEFAULT_SHOULDER_Q
+from ..common.robot_cfg import DEFAULT_SHOULDER_Q, NOMINAL_BASE_HEIGHT, SHOULDER_JOINTS
 from .stair_cfg import (
     FlatBrakeVelocityCommandCfg,
     WHEEL_EFFORT,
@@ -223,8 +226,37 @@ class FlamingoV73Chn4FlatEnvCfg(FlamingoLightFlatRealV73FlatFixEnvCfg):
         self.rewards["termination"].weight = -200.0
 
 
+def _is_far_flat_zone(env) -> torch.Tensor:
+    """True on flat approach (>0.35 m before 1st riser) & flat top landings; False during pre-riser crouch & stairs."""
+    _, hit_z = _scan_hit_z(env, "terrain_scan")
+    under_z = hit_z.reshape(env.num_envs, 2, 16)[:, :, :4].amin(dim=(1, 2))
+    elevated = (under_z - env.scene.env_origins[:, 2]) > 0.02
+    # idx=11 is +0.35 m ahead of base_link (~0.6 s before riser contact at 0.45 m/s), giving full crouch room.
+    near_first_riser = _step_ahead_height(env, max_ahead_idx=11) > 0.012
+    on_treads = _step_ahead_height(env, max_ahead_idx=14) > 0.012
+    return ~(near_first_riser | (elevated & on_treads))
+
+
+def stair_flat_zone_caster_contact(env, force_threshold: float = 1.0) -> torch.Tensor:
+    touching = mdp.contacts(env, "casters") > force_threshold
+    pen = (0.7 * touching.any(dim=1).float() + 0.3 * touching.float().mean(dim=1)) * mdp.upright(env)
+    return torch.where(_is_moving_cmd(env) & _is_far_flat_zone(env), pen, torch.zeros_like(pen))
+
+
+def stair_flat_zone_standing_posture(env) -> torch.Tensor:
+    d, up = mdp.data(env), mdp.upright(env)
+    joint_names = env.scene["robot"].joint_names
+    sh_ids = [joint_names.index(n) for n in SHOULDER_JOINTS]
+    sh_err = (d.joint_pos[:, sh_ids] - DEFAULT_SHOULDER_Q).abs().sum(dim=1)
+    _, hit_z = _scan_hit_z(env, "terrain_scan")
+    under_z = hit_z.reshape(env.num_envs, 2, 16)[:, :, :4].mean(dim=(1, 2))
+    h_err_sq = (((d.root_link_pos_w[:, 2] - under_z) - NOMINAL_BASE_HEIGHT) / 0.10).square()
+    pen = (0.6 * sh_err + 0.8 * h_err_sq) * up
+    return torch.where(_is_moving_cmd(env) & _is_far_flat_zone(env), pen, torch.zeros_like(pen))
+
+
 class FlamingoV73Chn4StairsEnvCfg(FlamingoLightStairsRealV73FlatFixEnvCfg):
-    """v7.3 bilateral bunny-hop stair climbing on real CHN4 SysID physics (5..19 cm, 69/71 obs)."""
+    """v7.3 bilateral bunny-hop stair climbing on real CHN4 SysID physics (4..18 cm, 69/71 obs)."""
 
     def __init__(
         self,
@@ -233,8 +265,8 @@ class FlamingoV73Chn4StairsEnvCfg(FlamingoLightStairsRealV73FlatFixEnvCfg):
         *,
         num_steps: int = 10,
         stair_levels: int = 8,
-        stair_min_height: float = 0.05,
-        stair_max_height: float = 0.19,
+        stair_min_height: float = 0.04,
+        stair_max_height: float = 0.18,
         stair_tread_min: float = 0.28,
         stair_tread_max: float = 0.38,
         stair_max_init_level: int = 2,
@@ -242,6 +274,22 @@ class FlamingoV73Chn4StairsEnvCfg(FlamingoLightStairsRealV73FlatFixEnvCfg):
     ):
         super().__init__(num_envs=num_envs, play=play)
         _apply_chn4_sysid_common(self, play=play, is_stairs=True, **hw_kwargs)
+
+        # From-scratch discovery weights (v7.2 bootstrap + v7.3 progressive clearance & landing):
+        # Stage-4 FlatFix weights (lift=3.0, jclr=1.5, hard tilt=34.4 deg, +10cm posture lock) deadlock
+        # from scratch because the untrained policy nose-plants into the 1st riser before discovering hops.
+        self.rewards["riser_contact_lift"].weight = 18.0
+        self.rewards["stair_jump_clearance"].weight = 5.0
+        self.rewards["stair_landing"].weight = 10.0
+        self.rewards["moving_caster_contact"] = RewardTermCfg(
+            func=stair_flat_zone_caster_contact, weight=-5.0,
+        )
+        self.rewards["moving_flat_posture"] = RewardTermCfg(
+            func=stair_flat_zone_standing_posture, weight=-1.5,
+        )
+        # Keep excessive_tilt soft barrier at 28.6 deg (weight -4.0), relax hard kill on stairs to ~49.5 deg
+        # during from-scratch discovery so bumping the first 4 cm step doesn't terminate before lifting.
+        self.terminations["bad_orientation"].params["min_cos_tilt"] = 0.65
 
         set_stair_num_steps(self, num_steps)
         set_stair_levels(self, stair_levels, stair_max_height, min_height=stair_min_height)
@@ -251,7 +299,7 @@ class FlamingoV73Chn4StairsEnvCfg(FlamingoLightStairsRealV73FlatFixEnvCfg):
             require_landing=True,
             promotion_landings=min(3, num_steps),
             challenge_stride=8,
-            challenge_min_height=min(0.15, stair_max_height - 0.02),
+            challenge_min_height=min(0.14, stair_max_height - 0.02),
         )
 
 
@@ -262,8 +310,8 @@ def make_v73_chn4_stairs_mix_cfgs(
     *,
     num_steps: int = 10,
     stair_levels: int = 8,
-    stair_min_height: float = 0.05,
-    stair_max_height: float = 0.19,
+    stair_min_height: float = 0.04,
+    stair_max_height: float = 0.18,
     stair_tread_min: float = 0.28,
     stair_tread_max: float = 0.38,
     stair_max_init_level: int = 2,

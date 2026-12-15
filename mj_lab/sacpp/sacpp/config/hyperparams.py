@@ -357,15 +357,15 @@ class FlamingoJumpArgs(FlamingoStairArgs):
 
 @dataclass
 class FlamingoV73Chn4StairsMixArgs(FlamingoJumpArgs):
-    """v7.3 bilateral bunny-hop stairs (5..19 cm) + flat mix calibrated to real CHN4 SysID (0..15 ms delay)."""
+    """v7.3 bilateral bunny-hop stairs (4..18 cm) + flat mix calibrated to real CHN4 SysID (0..15 ms delay)."""
 
     env_name: str = "mjlab:flamingo_v73_chn4_stairs_mix"
     exp_name: str = "flamingo_v73_chn4_stairs"
     flat_fraction: float = 0.25
     stair_num_steps: int = 10
-    stair_levels: int = 8  # 5, 7, 9, 11, 13, 15, 17, 19 cm
-    stair_min_height: float | None = 0.05
-    stair_max_height: float = 0.19
+    stair_levels: int = 8  # 4, 6, 8, 10, 12, 14, 16, 18 cm
+    stair_min_height: float | None = 0.04
+    stair_max_height: float = 0.18
     stair_tread_min: float = 0.28
     stair_tread_max: float = 0.38
     stair_max_init_level: int = 2
