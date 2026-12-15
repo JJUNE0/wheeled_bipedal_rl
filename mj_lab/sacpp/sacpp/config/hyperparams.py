@@ -135,7 +135,7 @@ def get_args():
             "mjlab:flamingo_stair": FlamingoStairArgs,
             "mjlab:flamingo_stair_mix": FlamingoStairMixArgs,
             "mjlab:flamingo_v73_flat": FlamingoStairArgs,
-            "mjlab:flamingo_v73_jump": FlamingoStairArgs,
+            "mjlab:flamingo_v73_jump": FlamingoJumpArgs,
             "mjlab:flamingo_caster_step": MjLabArgs,
             "mjlab:flamingo_stairs_mix": FlamingoStairsMixArgs,
             "mjlab:flamingo_stairs_real_mix": FlamingoStairsRealMixArgs,
@@ -336,6 +336,22 @@ class FlamingoStairMixArgs(FlamingoStairArgs):
     env_name: str = "mjlab:flamingo_stair_mix"
     exp_name: str = "flamingo_v73_stair_mix"
     flat_fraction: float = 0.25
+
+
+@dataclass
+class FlamingoJumpArgs(FlamingoStairArgs):
+    """v7.3 button-triggered jump calibrated to real CHN4 hardware SysID (armature, friction, 4-Q Back-EMF)."""
+
+    env_name: str = "mjlab:flamingo_v73_jump"
+    exp_name: str = "flamingo_v73_jump"
+    shoulder_kp: float = 81.5
+    shoulder_kd: float = 1.12
+    shoulder_effort: float = 35.0
+    shoulder_armature: float = 0.040
+    shoulder_back_emf_slope: float = 1.65
+    wheel_kd: float = 0.84
+    wheel_effort: float = 17.0
+    total_timesteps: int = 30000
 
 
 @dataclass

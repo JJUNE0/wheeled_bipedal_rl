@@ -150,6 +150,7 @@ class PacketPdCfg(IdealPdActuatorCfg):
     firmware_kp: float = FIRMWARE_SHOULDER_KP
     firmware_kd: float = FIRMWARE_SHOULDER_KD
     firmware_effort: float = FIRMWARE_SHOULDER_EFFORT
+    back_emf_slope: float = 0.0  # Nm/(rad/s) 4-quadrant BLDC speed-torque drop (0 = disabled)
     with_nose_pins: bool = True
 
     def build(self, entity, target_ids, target_names):
@@ -163,6 +164,12 @@ class PacketPd(IdealPdActuator[PacketPdCfg]):
         self._lags = torch.full_like(self._ticks, self.cfg.delay_min_lag)
         self._held = torch.zeros_like(self.stiffness)
         self.shoulder_trip = torch.zeros_like(self._ticks, dtype=torch.bool)
+        self.back_emf_slope = torch.full_like(self.force_limit, float(self.cfg.back_emf_slope))
+        self.default_back_emf_slope = self.back_emf_slope.clone()
+
+    def set_back_emf_slope(self, slope, env_ids=None):
+        ids = slice(None) if env_ids is None else env_ids
+        self.back_emf_slope[ids] = slope
 
     def set_lags(self, lags, env_ids=None):
         super().set_lags(lags, env_ids)
@@ -195,7 +202,13 @@ class PacketPd(IdealPdActuator[PacketPdCfg]):
             self._held = torch.where(arriving, target, torch.where(first, cmd.vel, self._held))
             command = replace(cmd, velocity_target=self._held)
         self._ticks.add_(1)
-        return super().compute(command)
+        tau = super().compute(command)
+        if cfg.firmware_kp:
+            # 4-quadrant BLDC Back-EMF torque envelope (limits motoring tau*qd>0; full stall torque on braking).
+            lim_pos = (self.force_limit - self.back_emf_slope * cmd.vel.clamp_min(0.0)).clamp_min(0.0)
+            lim_neg = (self.force_limit - self.back_emf_slope * (-cmd.vel).clamp_min(0.0)).clamp_min(0.0)
+            tau = torch.clamp(tau, min=-lim_neg, max=lim_pos)
+        return tau
 
     def clear_shoulder_trip(self):
         trip = self.shoulder_trip.clone()
@@ -211,6 +224,8 @@ def make_v73_robot_cfg(
     wheel_effort: float = WHEEL_EFFORT,
     decimation: int = 4,
     with_nose_pins: bool = True,
+    shoulder_armature: float = 0.01,
+    shoulder_back_emf_slope: float = 0.0,
 ) -> EntityCfg:
     """Flamingo Light v7.3 hardware entity (nose pins restored, fake MuJoCo stops removed)."""
     xml_name = ROBOT_XML_WITH_NOSE_PINS if with_nose_pins else "flamingo_light_v73.xml"
@@ -219,7 +234,6 @@ def make_v73_robot_cfg(
         delay_max_lag=DELAY_LAGS[1],
         delay_hold_prob=1.0,
         packet_substeps=decimation,
-        armature=0.01,
         frictionloss=0.0,
         viscous_damping=0.0,
         with_nose_pins=with_nose_pins,
@@ -244,6 +258,8 @@ def make_v73_robot_cfg(
                     stiffness=shoulder_kp,
                     damping=shoulder_kd,
                     effort_limit=shoulder_effort,
+                    armature=shoulder_armature,
+                    back_emf_slope=shoulder_back_emf_slope,
                     firmware_kp=FIRMWARE_SHOULDER_KP,
                     firmware_kd=FIRMWARE_SHOULDER_KD,
                     firmware_effort=FIRMWARE_SHOULDER_EFFORT,
@@ -254,6 +270,7 @@ def make_v73_robot_cfg(
                     stiffness=0.0,
                     damping=wheel_kd,
                     effort_limit=wheel_effort,
+                    armature=0.01,
                     firmware_kp=0.0,
                     firmware_kd=FIRMWARE_WHEEL_KD,
                     firmware_effort=FIRMWARE_WHEEL_EFFORT,
@@ -306,15 +323,19 @@ def randomize_motors_v73(
     sh_kp_range=(0.92, 1.08),
     sh_kd_range=(0.85, 1.18),
     wh_kd_range=(0.75, 1.45),
+    sh_emf_range: tuple[float, float] | None = None,
     min_lag: int = DELAY_LAGS[0],
     max_lag: int = DELAY_LAGS[1],
 ):
-    """Per-episode v7.3 motor gain and 10..30 ms pipeline delay DR."""
+    """Per-episode v7.3 motor gain, optional 4-Q Back-EMF, and pipeline delay DR."""
     for idx, motor in enumerate(env.scene["robot"].actuators):
         shape = motor.stiffness[env_ids].shape
         sample = lambda bounds: torch.empty(shape, device=env.device).uniform_(*map(math.log, bounds)).exp_()
         if idx == 0:
             kp, kd = sample(sh_kp_range), sample(sh_kd_range)
+            if sh_emf_range is not None and hasattr(motor, "set_back_emf_slope"):
+                emf = torch.empty(shape, device=env.device).uniform_(*sh_emf_range)
+                motor.set_back_emf_slope(emf, env_ids)
         else:
             kp, kd = torch.ones(shape, device=env.device), sample(wh_kd_range)
         motor.set_gains(env_ids, motor.default_stiffness[env_ids] * kp, motor.default_damping[env_ids] * kd)
