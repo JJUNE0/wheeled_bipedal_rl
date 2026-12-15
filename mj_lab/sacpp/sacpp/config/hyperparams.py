@@ -135,6 +135,7 @@ def get_args():
             "mjlab:flamingo_stair": FlamingoStairArgs,
             "mjlab:flamingo_stair_mix": FlamingoStairMixArgs,
             "mjlab:flamingo_v73_flat": FlamingoStairArgs,
+            "mjlab:flamingo_v73_jump": FlamingoStairArgs,
             "mjlab:flamingo_caster_step": MjLabArgs,
             "mjlab:flamingo_stairs_mix": FlamingoStairsMixArgs,
             "mjlab:flamingo_stairs_real_mix": FlamingoStairsRealMixArgs,

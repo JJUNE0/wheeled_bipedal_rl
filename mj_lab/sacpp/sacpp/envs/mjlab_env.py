@@ -585,7 +585,7 @@ def make_mjlab_env(args, device: str):
     task = args.env_name.removeprefix("mjlab:")
     action_bounds = getattr(args, "action_bounds", 1.0)
 
-    if task in ("flamingo_stair", "flamingo_stair_mix", "flamingo_v73_flat"):
+    if task in ("flamingo_stair", "flamingo_stair_mix", "flamingo_v73_flat", "flamingo_v73_jump"):
         from mj_lab.robots.flamingo_light.stairs.stair_cfg import (
             FlamingoFlatEnvCfg,
             FlamingoStairEnvCfg,
@@ -599,6 +599,12 @@ def make_mjlab_env(args, device: str):
             wheel_kd=getattr(args, "wheel_kd", 0.92),
             wheel_effort=getattr(args, "wheel_effort", 17.0),
         )
+        if task == "flamingo_v73_jump":
+            from mj_lab.robots.flamingo_light.stairs.jump_cfg import FlamingoJumpEnvCfg
+
+            cfg = FlamingoJumpEnvCfg(num_envs=args.num_envs, **hw_kwargs)
+            cfg.seed = args.seed
+            return MjLabEnv(cfg, device=device, action_bounds=action_bounds)
         stair_kwargs = dict(
             num_steps=getattr(args, "stair_num_steps", 10),
             stair_levels=getattr(args, "stair_levels", 8),
