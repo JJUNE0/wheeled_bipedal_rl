@@ -1277,7 +1277,7 @@ def zero_command_stillness_exp(
     wz_sq = d.root_link_ang_vel_b[:, 2].square()
     wy_sq = d.root_link_ang_vel_b[:, 1].square()
     wh_sq = d.joint_vel[:, wh_ids].square().mean(dim=1)
-    cost = 8.0 * v_xy_sq + 3.0 * wz_sq + 3.5 * wy_sq + 0.25 * wh_sq
+    cost = 4.0 * v_xy_sq + 2.0 * wz_sq + 1.5 * wy_sq + 0.08 * wh_sq
     if track_shoulder:
         sh_ids = [joint_names.index(n) for n in SHOULDER_JOINTS]
         cost = cost + 6.0 * (d.joint_pos[:, sh_ids] - default_sh).square().sum(dim=1)
@@ -1292,7 +1292,7 @@ def zero_command_oscillation_l2(env) -> torch.Tensor:
     wy_sq = d.root_link_ang_vel_b[:, 1].square()
     wh_sq = d.joint_vel[:, wh_ids].square().mean(dim=1)
     act_rate = (env.action_manager.action - env.action_manager.prev_action).square().sum(dim=1)
-    pen = (0.9 * wy_sq + 0.10 * wh_sq + 0.6 * act_rate) * up
+    pen = (0.5 * wy_sq + 0.04 * wh_sq + 0.5 * act_rate) * up
     return torch.where(near_zero, pen, torch.zeros_like(pen))
 
 
@@ -1800,10 +1800,10 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
             "zero_command_wheel_action": RewardTermCfg(func=mdp.reward, weight=-0.05, params={"kind": "zero_command_wheel_action"}),
             "zero_command_stillness": RewardTermCfg(
                 func=zero_command_stillness_exp,
-                weight=2.0,
+                weight=2.5,
                 params={"default_sh": DEFAULT_SHOULDER_Q, "track_shoulder": True},
             ),
-            "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-5.0),
+            "zero_command_oscillation": RewardTermCfg(func=zero_command_oscillation_l2, weight=-3.0),
             "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.0),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
             "base_contact": RewardTermCfg(func=mdp.reward, weight=-4.0, params={"kind": "base_contact_penalty"}),
@@ -1811,7 +1811,7 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
             "action_rate_l2": RewardTermCfg(func=mdp.reward, weight=-0.050, params={"kind": "action_rate_l2"}),
             "dof_torques_l2": RewardTermCfg(func=mdp.reward, weight=-2e-5, params={"kind": "joint_torques_l2"}),
             "dof_acc_l2": RewardTermCfg(func=mdp.reward, weight=-2.5e-7, params={"kind": "joint_acc_l2"}),
-            "termination": RewardTermCfg(func=mdp.reward, weight=-20.0, params={"kind": "termination"}),
+            "termination": RewardTermCfg(func=mdp.reward, weight=-200.0, params={"kind": "termination"}),
         }
 
         super().__init__(
