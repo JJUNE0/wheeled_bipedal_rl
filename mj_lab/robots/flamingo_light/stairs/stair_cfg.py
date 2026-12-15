@@ -876,6 +876,27 @@ def flat_zone_joint_mirror(env) -> torch.Tensor:
     return torch.where(_is_on_flat_zone(env), diff_sq, torch.zeros_like(diff_sq))
 
 
+def pre_contact_tread_mirror(env) -> torch.Tensor:
+    """Keep 2-wheel symmetric rolling on stair treads until wheel/caster/nose bumps the next riser.
+
+    Drops to 0 the instant SequentialStepProgress.contact_armed triggers, preventing blind
+    pre-lifting in mid-tread before riser contact.
+    """
+    if "sequential_step_progress" not in env.reward_manager._term_names:
+        return torch.zeros(env.num_envs, device=env.device)
+    prog = env.reward_manager.get_term_cfg("sequential_step_progress").func
+    active = (~_is_on_flat_zone(env)) & _is_straight_climb(env) & (~prog.contact_armed) & (prog.first_wheel < 0)
+    d = mdp.data(env)
+    joint_names = env.scene["robot"].joint_names
+    sh_ids = [joint_names.index(n) for n in SHOULDER_JOINTS]
+    mirror_sq = (d.joint_pos[:, sh_ids[0]] - d.joint_pos[:, sh_ids[1]]).square()
+    scan = env.scene["wheel_height_scan"].data
+    wheel_z = torch.nan_to_num(scan.frame_pos_w[..., 2], nan=0.0, posinf=0.0, neginf=0.0)
+    early_lift = ((wheel_z - WHEEL_RADIUS - prog.current_tread_z[:, None] - 0.015).clamp_min(0.0) / 0.05).square().sum(dim=1)
+    pen = (mirror_sq + 0.4 * early_lift) * mdp.upright(env)
+    return torch.where(active, pen, torch.zeros_like(pen))
+
+
 def flat_zone_base_contact_penalty(env, force_threshold: float = 2.0) -> torch.Tensor:
     """Protect belly/nose on flat zones; 0 penalty on stairs so front nose pins can freely contact steps."""
     touching = (mdp.contacts(env, "base") > force_threshold).any(dim=1).float()
@@ -985,12 +1006,18 @@ class SequentialStepProgress:
         self.current_tread_z = env.scene.env_origins[:, 2].clone()
         self.target_tread_z = env.scene.env_origins[:, 2].clone()
         self.first_wheel = torch.full((n,), -1, dtype=torch.long, device=dev)
+        self.prev_first_wheel = torch.full((n,), -1, dtype=torch.long, device=dev)
         self.contact_armed = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.step_contact_armed = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.step_alt_mult = torch.ones(n, device=dev)
         self.contact_x = torch.zeros((n, 2), device=dev)
         self.lift_peak = torch.zeros((n, 2), device=dev)
         self.reach_peak = torch.zeros((n, 2), device=dev)
         self.contact_steps = torch.zeros((n, 2), dtype=torch.long, device=dev)
         self.steps_cleared = torch.zeros(n, dtype=torch.long, device=dev)
+        self.touched_steps = torch.zeros(n, dtype=torch.long, device=dev)
+        self.alt_steps = torch.zeros(n, dtype=torch.long, device=dev)
+        self.repeat_steps = torch.zeros(n, dtype=torch.long, device=dev)
         self.full_air_ticks = torch.zeros(n, dtype=torch.long, device=dev)
         self.lower_settle_ticks = torch.zeros(n, dtype=torch.long, device=dev)
         self.step_jump_tainted = torch.zeros(n, dtype=torch.bool, device=dev)
@@ -1003,19 +1030,25 @@ class SequentialStepProgress:
         self.current_tread_z[ids] = origin_z
         self.target_tread_z[ids] = origin_z
         self.first_wheel[ids] = -1
+        self.prev_first_wheel[ids] = -1
         self.contact_armed[ids] = False
+        self.step_contact_armed[ids] = False
+        self.step_alt_mult[ids] = 1.0
         self.contact_x[ids] = 0.0
         self.lift_peak[ids] = 0.0
         self.reach_peak[ids] = 0.0
         self.contact_steps[ids] = 0
         self.steps_cleared[ids] = 0
+        self.touched_steps[ids] = 0
+        self.alt_steps[ids] = 0
+        self.repeat_steps[ids] = 0
         self.full_air_ticks[ids] = 0
         self.lower_settle_ticks[ids] = 0
         self.step_jump_tainted[ids] = False
         self.caster_fz[ids] = 0.0
         self.single_lift_active[ids] = False
 
-    def __call__(self, env, wheel_force_n: float = 6.0, front_force_n: float = 4.0):
+    def __call__(self, env, wheel_force_n: float = 5.0, front_force_n: float = 3.5):
         scan = env.scene["wheel_height_scan"].data
         wheel_x = torch.nan_to_num(scan.frame_pos_w[..., 0], nan=0.0, posinf=0.0, neginf=0.0)
         wheel_z = torch.nan_to_num(scan.frame_pos_w[..., 2], nan=0.0, posinf=0.0, neginf=0.0)
@@ -1134,11 +1167,31 @@ class SequentialStepProgress:
         )
         first_z = ground_z.gather(1, which_first[:, None]).squeeze(1)
 
-        # Credit ONLY jump-free sequential single-leg landings (blocks staggered-landing bunny-hops).
-        first_reward = 2.5 * (first_hit & clean_step).float()
-        complete_reward = 4.0 * (second_hit & clean_step).float()
+        # Dense alternating preference: on Step 2+ lift shaping, lifting the opposite wheel pays 1.35x vs 0.45x.
+        has_prev = self.prev_first_wheel >= 0
+        alt_wheel_scale = torch.where(
+            (~has_first[:, None]) & has_prev[:, None],
+            torch.where(wheel_idx != self.prev_first_wheel[:, None], 1.35, 0.45),
+            torch.ones((env.num_envs, 2), device=env.device),
+        )
 
-        # If first wheel landed smoothly without a prior hard bump, latch contact_x for the 2nd wheel.
+        # Credit ONLY jump-free sequential single-leg landings; strongly prefer touch-then-lift (1.0x vs 0.15x)
+        # and alternating L/R leading legs (1.35x opposite vs 1.0x first step vs 0.45x same-side repeat).
+        first_touch_mult = torch.where(self.contact_armed, 1.0, 0.15)
+        alt_mult_now = torch.where(
+            ~has_prev,
+            1.0,
+            torch.where(which_first != self.prev_first_wheel, 1.35, 0.45),
+        )
+        first_reward = 2.5 * first_touch_mult * alt_mult_now * (first_hit & clean_step).float()
+
+        self.step_contact_armed = torch.where(first_hit, self.contact_armed, self.step_contact_armed)
+        self.step_alt_mult = torch.where(first_hit, alt_mult_now, self.step_alt_mult)
+
+        second_touch_mult = torch.where(self.step_contact_armed, 1.0, 0.15)
+        complete_reward = 4.0 * second_touch_mult * self.step_alt_mult * (second_hit & clean_step).float()
+
+        # If first wheel landed without a prior riser bump, still latch contact_x so the 2nd wheel can finish.
         smooth_arm = first_hit & (~self.contact_armed)
         self.contact_x = torch.where(smooth_arm[:, None], wheel_x, self.contact_x)
         self.contact_armed = self.contact_armed | smooth_arm
@@ -1147,11 +1200,20 @@ class SequentialStepProgress:
         self.target_tread_z = torch.where(first_hit, first_z, self.target_tread_z)
 
         new_tread_z = torch.where(both_same_tread, ground_z.amin(dim=1), self.target_tread_z)
-        self.steps_cleared = self.steps_cleared + (second_hit & clean_step).long()
+        clean_second = second_hit & clean_step
+        self.touched_steps = self.touched_steps + (clean_second & self.step_contact_armed).long()
+        self.alt_steps = self.alt_steps + (clean_second & has_prev & (self.first_wheel != self.prev_first_wheel)).long()
+        self.repeat_steps = self.repeat_steps + (clean_second & has_prev & (self.first_wheel == self.prev_first_wheel)).long()
+        self.prev_first_wheel = torch.where(second_hit, self.first_wheel, self.prev_first_wheel)
+
+        # Curriculum promotion requires jump-free touch-then-lift steps.
+        self.steps_cleared = self.steps_cleared + (clean_second & self.step_contact_armed).long()
         self.current_tread_z = torch.where(step_done, new_tread_z, self.current_tread_z)
         self.target_tread_z = torch.where(step_done, new_tread_z, self.target_tread_z)
         self.first_wheel = torch.where(step_done, -1, self.first_wheel)
         self.contact_armed = torch.where(step_done, False, self.contact_armed)
+        self.step_contact_armed = torch.where(step_done, False, self.step_contact_armed)
+        self.step_alt_mult = torch.where(step_done, 1.0, self.step_alt_mult)
         self.contact_x = torch.where(step_done[:, None], 0.0, self.contact_x)
         self.lift_peak = torch.where(step_done[:, None], 0.0, self.lift_peak)
         self.reach_peak = torch.where(step_done[:, None], 0.0, self.reach_peak)
@@ -1160,7 +1222,7 @@ class SequentialStepProgress:
         self.lower_settle_ticks = torch.where(step_done, 0, self.lower_settle_ticks)
         self.step_jump_tainted = torch.where(step_done, False, self.step_jump_tainted)
 
-        shaping = (1.0 * lift_gain + 0.8 * reach_gain).sum(dim=1)
+        shaping = ((1.0 * lift_gain + 0.8 * reach_gain) * alt_wheel_scale).sum(dim=1)
         return (shaping + first_reward + complete_reward) / env.step_dt
 
 
@@ -1401,6 +1463,12 @@ def metric_lane_err_m(env) -> torch.Tensor:
 
 def metric_yaw_abs_deg(env) -> torch.Tensor:
     return wrap_to_pi(mdp.data(env).heading_w).abs() * (180.0 / math.pi)
+
+
+def metric_alt_step_frac(env) -> torch.Tensor:
+    prog = env.reward_manager.get_term_cfg("sequential_step_progress").func
+    total = (prog.alt_steps + prog.repeat_steps).float()
+    return torch.where(total > 0, prog.alt_steps.float() / total.clamp_min(1.0), torch.zeros_like(total))
 
 
 # ---------------------------------------------------------------------------
@@ -1650,6 +1718,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             ),
             "flat_zone_orientation_l2": RewardTermCfg(func=flat_zone_orientation_l2, weight=-8.0),
             "flat_zone_joint_mirror": RewardTermCfg(func=flat_zone_joint_mirror, weight=-1.5),
+            "pre_contact_tread_mirror": RewardTermCfg(func=pre_contact_tread_mirror, weight=-2.0),
             "stair_posture_deadzone": RewardTermCfg(
                 func=caster_step_posture_l2,
                 weight=-6.0,
@@ -1759,6 +1828,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 "single_lift_frac": MetricsTermCfg(func=metric_single_lift),
                 "lane_err_m": MetricsTermCfg(func=metric_lane_err_m),
                 "yaw_abs_deg": MetricsTermCfg(func=metric_yaw_abs_deg),
+                "alt_step_frac": MetricsTermCfg(func=metric_alt_step_frac),
             },
         )
         self.preview_terrain_level = min(4, stair_levels - 1) if play else min(2, stair_levels - 1)
