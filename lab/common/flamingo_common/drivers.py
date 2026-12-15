@@ -170,6 +170,8 @@ class Physics:
                 prim_path="/World/envs/env_[^/]+/Robot/.*",
                 update_period=0.005,
                 history_length=4,
+                track_air_time=True,
+                force_threshold=0.0,
             )
         )
         self.sim.set_clone_plan(
@@ -326,6 +328,8 @@ class Physics:
                 prim_path="/World/envs/env_.*/Robot/.*",
                 update_period=0.005,
                 history_length=4,
+                track_air_time=True,
+                force_threshold=0.0,
             )
         )
         self.sim.reset()
@@ -435,10 +439,15 @@ class Physics:
         self.sensor.update(0.005)
 
     def forces(self):
-        return tensor(self.sensor.data.net_forces_w)
+        # mjlab primary=robot, secondary=terrain reports robot-on-terrain
+        # forces; IsaacLab reports the opposite force acting on the robot.
+        return -tensor(self.sensor.data.net_forces_w)
 
     def force_history(self):
-        return tensor(self.sensor.data.net_forces_w_history).permute(0, 2, 1, 3)
+        return -tensor(self.sensor.data.net_forces_w_history).permute(0, 2, 1, 3)
+
+    def air_time(self):
+        return tensor(self.sensor.data.current_air_time)
 
     def push(self, ids):
         velocity = torch.cat(

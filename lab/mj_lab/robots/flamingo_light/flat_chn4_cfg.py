@@ -11,10 +11,9 @@ ROOT = next(
 )
 sys.path.insert(0, str(ROOT / "lab/common"))
 import torch
-from flamingo_common import kernels
 from flamingo_common.control import update_command_ramp
-from flamingo_common.spec import ACTOR_TERMS, REWARDS
-from mjlab.managers import ObservationGroupCfg, ObservationTermCfg, RewardTermCfg
+from flamingo_common.spec import REWARDS
+from mjlab.managers import RewardTermCfg
 
 from .stairs.stair_cfg import (
     FlamingoFlatEnvCfg,
@@ -88,31 +87,5 @@ def make_cfg(num_envs=256, domain_randomization=True):
         n: RewardTermCfg(func=t["func"], weight=t["weight"], params=t["params"])
         for n, t in REWARDS.items()
     }
-    critic = {
-        "base_lin_vel": ObservationTermCfg(
-            func=kernels.observation,
-            params={"kind": "base_lin_vel", "critic": True},
-            scale=2.0,
-            clip=(-100, 100),
-        )
-    }
-    for name, width, scale, noise in ACTOR_TERMS:
-        critic[name] = ObservationTermCfg(
-            func=kernels.observation,
-            params={"kind": name, "critic": True},
-            scale=scale,
-            clip=(-100, 100),
-        )
-    critic["heading_drift_error"] = ObservationTermCfg(
-        func=kernels.observation,
-        params={"kind": "heading_drift_error", "critic": True},
-        scale=2.0,
-        clip=(-3.2, 3.2),
-    )
-    cfg.observations["critic"] = ObservationGroupCfg(
-        terms=critic,
-        concatenate_terms=True,
-        enable_corruption=False,
-        history_length=None,
-    )
+    # Keep FlamingoFlatEnvCfg's original 75-dimensional Critic unchanged.
     return cfg

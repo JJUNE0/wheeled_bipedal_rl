@@ -22,7 +22,7 @@ def command(backend, profile):
         **profile["args"],
         **{"sacppmh_" + k: v for k, v in profile["sacppmh"].items()},
         **profile["execution_overrides"],
-        "exp_name": "flat_s2_matched_v1",
+        "exp_name": "flat_s2_matched_critic75_v2",
     }
     for name, value in values.items():
         if isinstance(value, bool):

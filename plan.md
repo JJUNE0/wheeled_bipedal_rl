@@ -1,6 +1,6 @@
 # Flamingo Light (CHN4) 3-Simulator 1:1 비교 벤치마크 실행 계획 (`mjlab` vs `IsaacLab-PhysX` vs `IsaacLab3-Newton`)
 
-> **현재 실행 현황 (2026-12-15 사용자 수정)**: 기존 mjlab `flat_s2_20000.onnx`는 재학습하지 않는다. **Newton 단독 학습 → 완료 후 PhysX 단독 학습** 순서다. 기존 mjlab 원본 체크포인트에서 확인한 **4096 envs, batch 16384, 4 updates/step, gamma .99, n-step 5, seed 42, 30,000 vector steps(122,880,000 transitions)** 및 학습률·네트워크·SAC++ 설정을 새 실행에 적용한다. 저장 설정은 `lab/configs/mjlab_flat_s2_training.json`, 순차 실행은 `lab/run_sequential.py`다. 이전 동시 256-env 실행은 중단하고 `concurrent_preflight_*`로 보존한다. 기존 mjlab Critic 75 vs 새 flat Critic 27 및 물리 설정 차이가 남으므로 엄격한 전체 조건 동일 비교로 해석하지 않는다. [현재 실행 안내](lab/README.md).
+> **현재 실행 현황 (2026-12-15 사용자 수정)**: 기존 mjlab `flat_s2_20000.onnx`는 재학습하지 않는다. **Newton 단독 학습 → 완료 후 PhysX 단독 학습** 순서다. 기존 mjlab 원본 체크포인트에서 확인한 **4096 envs, batch 16384, 4 updates/step, gamma .99, n-step 5, seed 42, 30,000 vector steps(122,880,000 transitions)** 및 학습률·네트워크·SAC++ 설정을 새 실행에 적용한다. 저장 설정은 `lab/configs/mjlab_flat_s2_training.json`, 순차 실행은 `lab/run_sequential.py`다. 이전 동시 256-env 실행은 중단하고 `concurrent_preflight_*`로 보존한다. **Actor 69 / Critic 75**는 원본 mjlab의 관측 항목·순서·스케일로 복원했고 75개 채널 변환 대조 오차 0을 확인했다. USD/CHN4 물리 설정 차이가 남으므로 엄격한 전체 조건 동일 비교로 해석하지 않는다. [현재 실행 안내](lab/README.md).
 
 > **이전 단계 — 기존 정책 배포 (2026-12-15)**: SAC++ 학습 연결 전에 mjlab의 기존 **`flat_s2_20000.onnx`**를 IsaacLab-PhysX 및 IsaacLab3-Newton에 추론 배포해 확인했다. 정책 해시 `b08a3e4cecbc3cde83e4fb89b5926e2663d0738eebb5d7a5ad74628ff8084c02`, 배포 설정 `flat_s2_20k.yaml`. 당시 설정의 10초 zero-command 결과는 [배포 기록](docs/benchmark_3sim/policy_transfer.md)에 보존한다. 현재 우선순위는 위의 새 SAC++ 학습이며 기존 ONNX에서 이어 학습하지 않는다.
 
@@ -46,7 +46,7 @@
 - **시뮬레이션 주기**: 물리 `dt = 0.005 s` (`200 Hz`), 정책 `decimation = 4` (`50 Hz`, `0.02 s`), 에피소드 길이 `18.0 s` (`900 steps`).
 - **기본 자세**: `DEFAULT_SHOULDER_Q = -0.62 rad`, `NOMINAL_BASE_HEIGHT = 0.269 m`.
 
-### 1-3. 관측 공간 (공통 flat 태스크: 69-dim Blind Actor / 27-dim Privileged Critic)
+### 1-3. 관측 공간 (공통 flat 태스크: 69-dim Blind Actor / 75-dim Privileged Critic)
 SDK(`sdk/flamingo_light/f4_light_sdk/extensions/observation.py`) 및 `mj_lab/robots/flamingo_light/common/mdp.py`와 **비트 단위 일치**:
 
 - **Actor (`policy`, `23 × 3 history = 69-dim`, flatten)**:
@@ -59,7 +59,7 @@ SDK(`sdk/flamingo_light/f4_light_sdk/extensions/observation.py`) 및 `mj_lab/rob
   7. `wheel_position_error` (`1`, 정지 시 앵커 오차 `±0.30 m` 클립, `radius_scale ∈ [0.97, 1.03]`): scale `5.0`, step noise `±0.005`
   8. `heading_error` (`1`, 정지 시 요 적분 오차, `gyro_bias ∈ [-0.0014, +0.0014]`): scale `2.0`, step noise `±0.003`
 - **Critic (`critic`, 노이즈·바이어스 없음, history 없음)**:
-  - `base_lin_vel (3, scale 2.0)` + 위 Actor 8항 (`23`, 노이즈 0) + `heading_drift_error (1, scale 2.0, clip ±3.2)` (+ 필요 시 `foot_contact (2)`, `foot_contact_forces (6)` — 3엔진 동일하게 통일).
+  - 원본 mjlab 순서의 상태 27개(heading drift를 heading integral 앞에 배치) + `terrain_scan (32, scale 2.0, clip ±2.0)` + `wheel_clearance (2)` + `foot_contact (2)` + `foot_air_time (2)` + `foot_contact_forces (6)` + `caster_load (4)` = **75**. 마지막 5개 항은 변환 후 clip ±10. 상세 순서·변환은 `lab/common/flamingo_common/critic.py`, 원본 대조는 `lab/check_critic.py`.
 
 ### 1-4. 행동 공간 & 커스텀 액추에이터 (CHN4 실기 모델)
 - **4-dim Action (`[-1, 1]` 클립)**:

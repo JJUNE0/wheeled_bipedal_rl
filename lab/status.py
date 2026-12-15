@@ -40,7 +40,7 @@ def status():
         checkpoints = (
             ROOT
             / "lab/logs/sacpp"
-            / f"{backend}_flamingo_chn4_flat__flat_s2_matched_v1__42"
+            / f"{backend}_flamingo_chn4_flat__flat_s2_matched_critic75_v2__42"
         )
         files = list(checkpoints.glob("*.pt")) if checkpoints.exists() else []
         latest = max(files, key=lambda p: p.stat().st_mtime) if files else None

@@ -1,7 +1,8 @@
-"""Single flat-task reward and observation contract (69 Actor / 27 Critic)."""
+"""Single flat-task reward and observation contract (69 Actor / 75 Critic)."""
 
 import math
 
+from . import critic
 from . import kernels as mdp
 from .kernels import *
 
@@ -112,7 +113,7 @@ ACTOR_TERMS = (
     ("wheel_position_error", 1, 5.0, 0.005),
     ("heading_error", 1, 2.0, 0.003),
 )
-CRITIC_DIM = 27
+CRITIC_DIM = critic.CRITIC_DIM
 ACTOR_DIM = 69
 DT = 0.005
 DECIMATION = 4

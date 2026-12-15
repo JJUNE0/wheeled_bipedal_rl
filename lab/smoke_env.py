@@ -77,7 +77,7 @@ def main(args):
         nxt, reward, done, info = env.step(action)
         assert tuple(nxt.shape) == (64, 69) and tuple(
             info["observations"]["critic"].shape
-        ) == (64, 27)
+        ) == (64, 75)
         assert done[0] and info["time_outs"][0]
         raw = info["observations"]["raw"]["obs"]
         raw_c = info["observations"]["raw"]["critic_obs"]
@@ -92,7 +92,7 @@ def main(args):
             "dr": args.dr,
             "envs": 64,
             "actor": 69,
-            "critic": 27,
+            "critic": 75,
             "timeout_terminal_preserved": True,
             "finite_rewards": True,
             "initial_actor": initial,

@@ -52,19 +52,19 @@ run's full final checkpoint, rather than inferred defaults:
 
 Execution differences are explicit: WandB is disabled, and replay observations
 use host-mapped RAM to leave GPU memory for Newton (same capacity/sampling).
-The old mjlab Critic has 75 dimensions; the new flat adapter has 27. The old
-mjlab physical settings also predate the CHN4 settings used here. Matching
-learner hyperparameters does not establish an otherwise identical benchmark.
+Actor 69 and Critic 75 now retain the original mjlab field order, scales,
+clipping, and transformations. The old mjlab physical settings predate the
+CHN4 settings used here, so this still does not establish exact physics parity.
 This is a first seed, and convergence has yet to be evaluated.
 
 The three task adapters share:
 
-- **69 Actor / 27 privileged Critic**, with the Actor retaining the existing
-  deployment contract and term-major, oldest-to-newest three-frame history.
-  The flat Critic is base linear velocity (3) + Actor terms without history
-  or corruption (23) + privileged heading drift (1). Terrain-only Critic
-  features are omitted for this flat benchmark on all engines. Original
-  tasks and their 71/75-dimensional Critics remain unchanged.
+- **69 Actor / 75 privileged Critic**. Actor history remains term-major,
+  oldest-to-newest. Critic uses the original mjlab order: proprioception 27
+  (heading drift before heading integral), terrain scan 32, wheel clearance 2,
+  foot contact 2, air time 2, signed contact forces 6, caster load 4.
+  Scales, clipping, force log compression, NaN handling and no Critic
+  corruption match the saved `flat_s2` configuration.
 - 27 common reward kernels/weights, 18 s episodes, tilt >0.6 rad and
   substep shoulder excursions outside [-0.77,+0.07] as terminations.
 - 200 Hz physics/PD, 50 Hz actions; common packet delay for all four motors,
@@ -111,7 +111,7 @@ child process. Current queue log: `lab/logs/sequential.log`.
 
 Each job writes `launch.json` with the full profile/command and
 `BENCH_OUT=lab/logs/train_{backend}_seed42`. Checkpoints are in
-`lab/logs/sacpp/{backend}_flamingo_chn4_flat__flat_s2_matched_v1__42/`.
+`lab/logs/sacpp/{backend}_flamingo_chn4_flat__flat_s2_matched_critic75_v2__42/`.
 Earlier `pilot_*`, `concurrent_preflight_*`, and smoke records are retained.
 
 The installed Kit 4.5 hangs on native teardown. The PhysX standalone launcher
@@ -129,6 +129,7 @@ is read-only throughout this work.
 /home/cocel/IsaacLab3/.venv/bin/python lab/common/benchmark_3sim/prepare_usd.py
 /home/cocel/IsaacLab3/.venv/bin/python lab/common/benchmark_3sim/fit_usd_passives.py
 /home/cocel/IsaacLab3/.venv/bin/python lab/check_packet.py
+/home/cocel/venvs/mjlab/bin/python lab/check_critic.py
 
 /home/cocel/venvs/mjlab/bin/python lab/smoke_env.py --backend mjlab --dr
 /home/cocel/IsaacLab3/.venv/bin/python lab/smoke_env.py --backend newton --dr
@@ -159,3 +160,20 @@ after the code migration.
 Dependencies added for the shared learner: tyro 1.0.17 and its small parser
 dependencies in the Newton/PhysX environments. Simulator and torch versions
 were not upgraded. Original environment paths are retained.
+
+Critic 75 restoration is checked against the saved mjlab YAML and the original
+mjlab observation functions on randomized nonzero states, including clipping
+and invalid sensor values: all 75 channels match exactly (max error 0).
+All three 64-env simulator checks pass with 75-dimensional terminal Critic
+observations. No padding is used. For this infinite flat z=0 ground, the
+32 yaw-aligned ray intersections are evaluated analytically from physical
+base height, and wheel clearances from actual wheel body positions, including
+miss/clipping behavior. This analytical scan is specific to flat terrain.
+
+IsaacLab's force-on-robot sign is reversed to match mjlab's robot-on-terrain
+contact sensor convention; all three force components and caster upward loads
+use the original transformations. Native air-time tracking is enabled at a
+zero force threshold and reset with the environment; mjlab uses its original
+contact-match presence counter. Contact generation remains engine dependent.
+The obsolete 27-Critic run is preserved under `obsolete_critic27_*`; its weights
+are not loaded into the 75-Critic learner.

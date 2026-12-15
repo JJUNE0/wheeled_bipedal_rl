@@ -77,9 +77,20 @@
     "sacppmh_replay_obs_host": 1
   },
   "limitations": [
-    "Existing mjlab critic 75 dimensions; new Newton/PhysX flat critic 27",
     "Native USD geometry and CHN4 physical settings differ from old mjlab flat_s2",
     "Host-mapped replay stores the same capacity/values in RAM instead of GPU memory",
     "Interrupted concurrent runs are preserved as preflight records; new runs start from scratch"
-  ]
+  ],
+  "observation_contract": {
+    "actor_dim": 69,
+    "critic_dim": 75,
+    "reference": "saved mjlab flat_s2 mjlab_env.yaml",
+    "proprio": 27,
+    "terrain_scan": 32,
+    "wheel_clearance": 2,
+    "foot_contact": 2,
+    "foot_air_time": 2,
+    "foot_contact_forces": 6,
+    "caster_load": 4
+  }
 }

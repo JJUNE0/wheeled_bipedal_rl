@@ -13,6 +13,8 @@ import torch
 
 from . import kernels as k
 from .control import Command, PacketPD
+from .critic import CRITIC_DIM, CRITIC_TERMS
+from .critic import observation as critic_observation
 from .drivers import ROOT, Physics
 from .spec import ACTOR_TERMS, REWARDS
 
@@ -56,11 +58,15 @@ class ContactData:
     def force_history(self):
         return self.env.physics.force_history()[:, self.ids]
 
+    @property
+    def current_air_time(self):
+        return self.env.physics.air_time()[:, self.ids]
+
 
 class FlamingoVectorEnv:
     asymmetric_obs = True
     num_obs = 69
-    num_privileged_obs = 27
+    num_privileged_obs = CRITIC_DIM
     num_actions = 4
 
     def __init__(self, args, device="cuda:0"):
@@ -102,6 +108,11 @@ class FlamingoVectorEnv:
         for name, names in groups.items():
             ids = [self.physics.contact_body_names.index(x) for x in names]
             self.scene[name] = SimpleNamespace(data=ContactData(self, ids))
+        self.wheel_body_ids = [self.physics.body_names.index(n) for n in groups["feet"]]
+        self.scene["terrain_scan"] = SimpleNamespace(
+            cfg=SimpleNamespace(max_distance=3.0)
+        )
+        self.scene["wheel_height_scan"] = SimpleNamespace()
         self.command = Command(self)
         self.command_manager = SimpleNamespace(
             get_term=lambda _: self.command, get_command=lambda _: self.command.command
@@ -141,7 +152,7 @@ class FlamingoVectorEnv:
         self.push_timer = torch.empty(n, device=device).uniform_(10.0, 15.0)
         self.reset(random_start_init=False)
         print(
-            f"Flamingo {self.physics.kind}: {n} envs, Actor=69, Critic=27, rewards={len(REWARDS)}, DR={self.domain_randomization}",
+            f"Flamingo {self.physics.kind}: {n} envs, Actor=69, Critic={CRITIC_DIM}, rewards={len(REWARDS)}, DR={self.domain_randomization}",
             flush=True,
         )
 
@@ -189,12 +200,7 @@ class FlamingoVectorEnv:
 
     def _observations(self, reset_ids=None):
         pieces = []
-        critic = [2 * k.observation(self, "base_lin_vel", critic=True)]
         for i, (name, width, scale, noise) in enumerate(ACTOR_TERMS):
-            c = k.observation(self, name, critic=True).clone().clamp(
-                -100, 100
-            ) * torch.as_tensor(scale, device=self.device)
-            critic.append(c)
             current = k.observation(self, name, critic=False).clone()
             if noise and not self._eval_mode:
                 current += torch.empty_like(current).uniform_(-noise, noise)
@@ -208,11 +214,23 @@ class FlamingoVectorEnv:
             else:
                 h[reset_ids] = current[reset_ids, None, :]
             pieces.append(h.reshape(self.num_envs, -1))
-        critic.append(
-            2 * k.observation(self, "heading_drift_error", critic=True).clamp(-3.2, 3.2)
+        # Exact downward ray intersections with the only terrain in this flat
+        # task: z=0. Yaw-aligned 2x16 rays share the physical base's height.
+        # These are measured clearances, not zero padding or reward-height shifts.
+        position = self.physics.data("root_link_pos_w")
+        z = position[:, 2:3]
+        distance = torch.where((z >= 0) & (z <= 3.0), z, -torch.ones_like(z))
+        self.scene["terrain_scan"].data = SimpleNamespace(
+            frame_pos_w=position[:, None, :],
+            hit_pos_w=torch.zeros(self.num_envs, 32, 3, device=self.device),
+            distances=distance.expand(-1, 32),
+        )
+        wheel_z = self.physics.data("body_link_pos_w")[:, self.wheel_body_ids, 2]
+        self.scene["wheel_height_scan"].data = SimpleNamespace(
+            heights=wheel_z.clamp(0, 1.5)
         )
         actor = torch.cat(pieces, 1).clone()
-        privileged = torch.cat(critic, 1).clone()
+        privileged = critic_observation(self).clone()
         if not torch.isfinite(actor).all() or not torch.isfinite(privileged).all():
             raise RuntimeError("Nonfinite training observations")
         return actor, privileged
@@ -321,7 +339,11 @@ class FlamingoVectorEnv:
                 {
                     "backend": self.physics.kind,
                     "actor": 69,
-                    "critic": 27,
+                    "critic": CRITIC_DIM,
+                    "critic_terms": [
+                        {"name": n, "width": w, "scale": s, "clip": c}
+                        for n, w, s, c, _ in CRITIC_TERMS
+                    ],
                     "reward_weights": {n: t["weight"] for n, t in REWARDS.items()},
                     "dr": self.domain_randomization,
                     "physics_stats": self.physics.physics_stats,
