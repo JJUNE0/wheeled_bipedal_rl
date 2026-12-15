@@ -828,7 +828,7 @@ def heading_deviation_l2(
 ) -> torch.Tensor:
     """Strict 0 deg heading on flat zones; +-20.0 deg free yaw-pivot & strong wall beyond on stairs.
 
-    With weight=-2.5: flat zones get -2.5*yaw^2 and stairs hit -5.0*excess^2 beyond +-20 deg.
+    With weight=-2.0: flat zones get -2.0*yaw^2 and stairs hit -4.0*excess^2 beyond +-20 deg.
     """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
@@ -1277,7 +1277,7 @@ def zero_command_stillness_exp(
     wz_sq = d.root_link_ang_vel_b[:, 2].square()
     wy_sq = d.root_link_ang_vel_b[:, 1].square()
     wh_sq = d.joint_vel[:, wh_ids].square().mean(dim=1)
-    cost = 12.0 * v_xy_sq + 4.0 * wz_sq + 6.0 * wy_sq + 0.45 * wh_sq
+    cost = 8.0 * v_xy_sq + 3.0 * wz_sq + 3.5 * wy_sq + 0.25 * wh_sq
     if track_shoulder:
         sh_ids = [joint_names.index(n) for n in SHOULDER_JOINTS]
         cost = cost + 6.0 * (d.joint_pos[:, sh_ids] - default_sh).square().sum(dim=1)
@@ -1292,7 +1292,7 @@ def zero_command_oscillation_l2(env) -> torch.Tensor:
     wy_sq = d.root_link_ang_vel_b[:, 1].square()
     wh_sq = d.joint_vel[:, wh_ids].square().mean(dim=1)
     act_rate = (env.action_manager.action - env.action_manager.prev_action).square().sum(dim=1)
-    pen = (1.5 * wy_sq + 0.18 * wh_sq + 0.8 * act_rate) * up
+    pen = (0.9 * wy_sq + 0.10 * wh_sq + 0.6 * act_rate) * up
     return torch.where(near_zero, pen, torch.zeros_like(pen))
 
 
@@ -1628,9 +1628,9 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 },
             ),
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
-            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-1.0),
-            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-2.5),
-            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-3.5, params={"l1_weight": 0.0}),
+            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.8),
+            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-2.0),
+            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-3.0, params={"l1_weight": 0.0}),
             "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-0.8),
             # 2. Blind contact-triggered single-leg sequential climbing (80ms jump-taint; casters & nose pins free)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
