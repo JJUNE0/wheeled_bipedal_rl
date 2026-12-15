@@ -32,19 +32,28 @@ def status():
             if (folder / "summary.json").exists()
             else {}
         )
+        run_status = (
+            json.loads((folder / "run_status.json").read_text())
+            if (folder / "run_status.json").exists()
+            else {}
+        )
         checkpoints = (
-            ROOT / "lab/logs/sacpp" / f"{backend}_flamingo_chn4_flat__flat_chn4_v1__42"
+            ROOT
+            / "lab/logs/sacpp"
+            / f"{backend}_flamingo_chn4_flat__flat_s2_matched_v1__42"
         )
         files = list(checkpoints.glob("*.pt")) if checkpoints.exists() else []
         latest = max(files, key=lambda p: p.stat().st_mtime) if files else None
         rows.append(
             {
                 "backend": backend,
-                "state": "running" if active else summary.get("status", "not_running"),
+                "state": "running"
+                if active
+                else run_status.get("status", summary.get("status", "not_running")),
                 "pid": pid,
                 "vector_steps": vector_step,
-                "frames": vector_step * 256,
-                "target_frames": 7680000,
+                "frames": vector_step * 4096,
+                "target_frames": 122880000,
                 "latest_checkpoint": str(latest) if latest else None,
                 "latest_metric": metrics[-1] if metrics else None,
                 "log": str(path),
@@ -62,6 +71,9 @@ if __name__ == "__main__":
         print(json.dumps(rows, indent=2))
     else:
         for row in rows:
+            if row["state"] == "existing_policy":
+                print("mjlab    existing_policy  flat_s2_20000.onnx (no retraining)")
+                continue
             print(
-                f"{row['backend']:8} {row['state']:12} step={row['vector_steps']:6,} frames={row['frames']:10,}/7,680,000 pid={row['pid']}"
+                f"{row['backend']:8} {row['state']:12} step={row['vector_steps']:6,} frames={row['frames']:11,}/{row['target_frames']:,} pid={row['pid']}"
             )

@@ -10,6 +10,8 @@ lab/
   newton/scripts/           # Newton/Kamino diagnostics and policy transfer
   isaaclab/scripts/         # IsaacLab/PhysX diagnostics and policy transfer
   train_sacpp.py            # common training entry point
+  run_sequential.py         # Newton then PhysX with saved mjlab settings
+  configs/                  # checkpoint-derived training profile
   smoke_env.py              # real simulator contract checks
   status.py                 # lightweight live job status
   logs/                     # generated metrics and checkpoints (Git ignored)
@@ -29,22 +31,31 @@ Compatibility links preserve existing commands and checkpoint module names:
 Existing stair/Go2/TITA tasks retain their interfaces. The new common task is
 named `{mjlab,newton,physx}:flamingo_chn4_flat` and trains from scratch.
 
-## Frozen first training protocol
+## Current run: Newton first, reuse completed mjlab
 
-All three running jobs use seed **42**, **256 environments**, **30,000 vector
-steps = 7,680,000 transitions** each, and the same SAC++ preset/explicit
-overrides: actor 512-256-128, five distributional critic heads, batch 2048,
-4 updates/vector step, gamma 0.99, n-step 5, target entropy per action
--0.1904993788, and observation normalization. The preset allocates about
-**10 million replay transitions** (39,063 slots/environment at 256 envs).
-All three use the existing host-mapped observation replay option to keep
-this capacity while sharing the 24 GB GPU. This uses about 7.15 GiB of pinned
-host RAM per job; actions/rewards/flags stay on the GPU.
+The completed mjlab policy `flat_s2_20000.onnx` is reused. No mjlab retraining
+is running. Newton runs alone on the GPU; PhysX waits for Newton to finish
+successfully. The earlier concurrent 256-env jobs were stopped and preserved
+under `lab/logs/concurrent_preflight_*`; their timings are excluded.
 
-This is a first seed/pilot, not the complete three-seed benchmark. The jobs
-share one GPU, so concurrent wall-clock/FPS results cannot rank simulator
-speed. Check return curves and exported-policy behavior before judging
-learning quality. Starting a job does not establish convergence.
+`configs/mjlab_flat_s2_training.json` records the actual saved mjlab training
+arguments from its 20,000-step checkpoint and SAC++ settings from the same
+run's full final checkpoint, rather than inferred defaults:
+
+- seed 42, **4096 environments, batch 16384**, 4 updates/vector step;
+- gamma 0.99, n-step 5, tau 0.005, learning starts at 25;
+- actor/critic learning rates 0.0003, actor 512-256-128, 5 critic heads;
+- 30,000 vector steps = **122,880,000 transitions**;
+- replay 2442 slots/environment = 10,002,432 transitions;
+- bf16 AMP, observation/reward normalization, torch.compile reduce-overhead;
+- target entropy -0.1904993788 per action dimension, evaluations/saves every 2500 steps.
+
+Execution differences are explicit: WandB is disabled, and replay observations
+use host-mapped RAM to leave GPU memory for Newton (same capacity/sampling).
+The old mjlab Critic has 75 dimensions; the new flat adapter has 27. The old
+mjlab physical settings also predate the CHN4 settings used here. Matching
+learner hyperparameters does not establish an otherwise identical benchmark.
+This is a first seed, and convergence has yet to be evaluated.
 
 The three task adapters share:
 
@@ -83,27 +94,25 @@ per world, matching mjlab's configured contact allocation.
 From the repository/worktree root:
 
 ```bash
-# mjlab
-/home/cocel/venvs/mjlab/bin/python lab/train_sacpp.py --backend mjlab --num_envs 256 --total_timesteps 30000 --no_compile --sacppmh_replay_obs_host 1
+# inspect exact launch commands without starting anything
+python3 lab/run_sequential.py --dry-run
 
-# Newton (fresh shell without Isaac Sim 4.5 environment paths)
-/home/cocel/IsaacLab3/.venv/bin/python lab/train_sacpp.py --backend newton --num_envs 256 --total_timesteps 30000 --no_compile --sacppmh_replay_obs_host 1
-
-# PhysX
-source /home/cocel/IsaacSim/setup_conda_env.sh
-export PYTHONPATH=/home/cocel/IsaacLab/source/isaaclab:$PYTHONPATH
-/home/cocel/anaconda3/envs/env_isaaclab/bin/python lab/train_sacpp.py --backend physx --num_envs 256 --total_timesteps 30000 --no_compile --sacppmh_replay_obs_host 1
+# launch queued Newton then PhysX (already launched; do not run a second copy)
+python3 -u lab/run_sequential.py
 
 # no simulator/GPU allocation
 python3 lab/status.py
 ```
 
-Actual launched runs add `BENCH_OUT=lab/logs/train_{backend}_seed42`,
-`--no_initial_eval` and `--exp_name flat_chn4_v1`. Periodic evaluation remains
-enabled at 2500 vector steps. Metrics/agent stats are written under BENCH_OUT;
-periodic checkpoints are in `lab/logs/sacpp/{task}__flat_chn4_v1__42/`.
-Preflight checkpoints and logs remain under `pilot_*` and `*smoke*` names.
-They are not mixed into the frozen training curves.
+The runner holds a file lock, accepts only queued jobs, launches one process
+at a time, and advances only after exit code 0, a complete summary, and a final
+checkpoint. It halts on failure. PhysX environment setup is confined to its
+child process. Current queue log: `lab/logs/sequential.log`.
+
+Each job writes `launch.json` with the full profile/command and
+`BENCH_OUT=lab/logs/train_{backend}_seed42`. Checkpoints are in
+`lab/logs/sacpp/{backend}_flamingo_chn4_flat__flat_s2_matched_v1__42/`.
+Earlier `pilot_*`, `concurrent_preflight_*`, and smoke records are retained.
 
 The installed Kit 4.5 hangs on native teardown. The PhysX standalone launcher
 saves results and exits its own process directly after training; errors retain

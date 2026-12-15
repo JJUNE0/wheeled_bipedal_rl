@@ -188,17 +188,18 @@ class IsaacLabArgs(BaseArgs):
 @dataclass
 class FlamingoBenchmarkArgs(BaseArgs):
     env_name: str = 'mjlab:flamingo_chn4_flat'
-    num_envs: int = 256
+    num_envs: int = 4096
     total_timesteps: int = 30000
-    batch_size: int = 2048
+    batch_size: int = 16384
     num_updates: int = 4
     num_steps: int = 5
     gamma: float = .99
     seed: int = 42
-    buffer_size: int = 4096
+    buffer_size: int = 2442
+    learning_starts: int = 25
     save_dir: str = 'lab/logs/sacpp'
     eval_interval: int = 2500
-    save_interval: int = 1000
+    save_interval: int = 2500
     domain_randomization: bool = True
     episode_seconds: float = 18.
     initial_eval: bool = True

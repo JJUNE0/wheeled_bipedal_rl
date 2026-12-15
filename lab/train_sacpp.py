@@ -27,7 +27,7 @@ def main():
     for name, value in [
         ("gamma", ".99"),
         ("num_steps", "5"),
-        ("batch_size", "2048"),
+        ("batch_size", "16384"),
         ("sacppmh_target_entropy_per_dim", "-0.19049937876961914"),
     ]:
         variants = {"--" + name, "--" + name.replace("_", "-")}
