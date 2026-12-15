@@ -534,6 +534,37 @@ class StairVelocityCommand(mdp.VelocityCommand):
             self.target[m_ids, 0] = torch.empty(len(m_ids), device=self.device).uniform_(*self.cfg.climb_lin_vel_x)
 
 
+@dataclass(kw_only=True)
+class FlatBrakeVelocityCommandCfg(mdp.VelocityCommandCfg):
+    """Flat-driving velocity sampler with straight stop-and-go braking & low-speed coverage."""
+
+    low_speed_prob: float = 0.28
+    low_speed_range: tuple[float, float] = (0.06, 0.22)
+
+    def build(self, env):
+        cmd = super().build(env)
+        return FlatBrakeVelocityCommand(self, env) if type(cmd) is mdp.VelocityCommand else cmd
+
+
+class FlatBrakeVelocityCommand(mdp.VelocityCommand):
+    def _resample_command(self, env_ids):
+        if len(env_ids) == 0:
+            return
+        for i, bounds in enumerate((self.cfg.lin_vel_x, self.cfg.lin_vel_y, self.cfg.ang_vel_z)):
+            self.target[env_ids, i] = torch.empty(len(env_ids), device=self.device).uniform_(*bounds)
+        # Allow straight-driving envs to also resample directly to standstill (trains vx>0 -> 0 braking).
+        straight = torch.rand(len(env_ids), device=self.device) < self.cfg.rel_straight_envs
+        standing = torch.rand(len(env_ids), device=self.device) < self.cfg.rel_standing_envs
+        self.target[env_ids[straight], 1:] = 0.0
+        # Explicitly cover the low-speed forward band [0.06, 0.22] m/s so braking never hits an OOD gap.
+        low = (~standing) & (torch.rand(len(env_ids), device=self.device) < self.cfg.low_speed_prob)
+        if low.any():
+            l_ids = env_ids[low]
+            self.target[l_ids, 0] = torch.empty(len(l_ids), device=self.device).uniform_(*self.cfg.low_speed_range)
+            self.target[l_ids, 1:] = 0.0
+        self.target[env_ids[standing]] = 0.0
+
+
 # ---------------------------------------------------------------------------
 # 4. Observations (Blind 69-dim Actor + Privileged 75-dim Critic)
 # ---------------------------------------------------------------------------
@@ -791,14 +822,13 @@ def alive_upright(env) -> torch.Tensor:
 
 def heading_deviation_l2(
     env,
-    stair_free_rad: float = 0.38,
+    stair_free_rad: float = 0.35,
     stair_inner_scale: float = 0.0,
-    stair_outer_scale: float = 2.67,
+    stair_outer_scale: float = 2.0,
 ) -> torch.Tensor:
-    """Strict 0 deg heading on flat zones; +-21.8 deg free yaw-pivot & strong wall beyond on stairs.
+    """Strict 0 deg heading on flat zones; +-20.0 deg free yaw-pivot & strong wall beyond on stairs.
 
-    Restores v10's proven 4-bar single-leg step clearance while blocking >22 deg crab-walking
-    (-4.0*excess^2 with weight=-1.5).
+    With weight=-2.5: flat zones get -2.5*yaw^2 and stairs hit -5.0*excess^2 beyond +-20 deg.
     """
     d = mdp.data(env)
     yaw_err = wrap_to_pi(d.heading_w)
@@ -1247,7 +1277,7 @@ def zero_command_stillness_exp(
     wz_sq = d.root_link_ang_vel_b[:, 2].square()
     wy_sq = d.root_link_ang_vel_b[:, 1].square()
     wh_sq = d.joint_vel[:, wh_ids].square().mean(dim=1)
-    cost = 4.0 * v_xy_sq + 2.0 * wz_sq + 1.5 * wy_sq + 0.08 * wh_sq
+    cost = 12.0 * v_xy_sq + 4.0 * wz_sq + 6.0 * wy_sq + 0.45 * wh_sq
     if track_shoulder:
         sh_ids = [joint_names.index(n) for n in SHOULDER_JOINTS]
         cost = cost + 6.0 * (d.joint_pos[:, sh_ids] - default_sh).square().sum(dim=1)
@@ -1262,7 +1292,7 @@ def zero_command_oscillation_l2(env) -> torch.Tensor:
     wy_sq = d.root_link_ang_vel_b[:, 1].square()
     wh_sq = d.joint_vel[:, wh_ids].square().mean(dim=1)
     act_rate = (env.action_manager.action - env.action_manager.prev_action).square().sum(dim=1)
-    pen = (0.5 * wy_sq + 0.04 * wh_sq + 0.5 * act_rate) * up
+    pen = (1.5 * wy_sq + 0.18 * wh_sq + 0.8 * act_rate) * up
     return torch.where(near_zero, pen, torch.zeros_like(pen))
 
 
@@ -1598,9 +1628,9 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
                 },
             ),
             "stair_retreat": RewardTermCfg(func=stair_retreat_penalty, weight=-3.0, params={"max_back_vel": 0.15}),
-            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-0.5),
-            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-1.5),
-            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-2.5, params={"l1_weight": 0.0}),
+            "ang_vel_z_err_l2": RewardTermCfg(func=ang_vel_z_error_l2, weight=-1.0),
+            "heading_deviation_l2": RewardTermCfg(func=heading_deviation_l2, weight=-2.5),
+            "lane_deviation_l2": RewardTermCfg(func=LateralDriftPenalty, weight=-3.5, params={"l1_weight": 0.0}),
             "stair_lateral_vel_l2": RewardTermCfg(func=stair_lateral_vel_l2, weight=-0.8),
             # 2. Blind contact-triggered single-leg sequential climbing (80ms jump-taint; casters & nose pins free)
             "sequential_step_progress": RewardTermCfg(func=SequentialStepProgress, weight=1.5),
@@ -1696,7 +1726,7 @@ class FlamingoStairEnvCfg(ManagerBasedRlEnvCfg):
             commands={
                 "base_velocity": StairVelocityCommandCfg(
                     lin_vel_x=(0.0, 0.38),
-                    climb_lin_vel_x=(0.20, 0.38),
+                    climb_lin_vel_x=(0.12, 0.38),
                     lin_vel_y=(0.0, 0.0),
                     ang_vel_z=(-0.30, 0.30),
                     rel_standing_envs=0.0 if play else 0.08,
@@ -1827,15 +1857,15 @@ class FlamingoFlatEnvCfg(ManagerBasedRlEnvCfg):
             rewards=rewards,
             events=_make_common_events(play=play, stair_reset=False),
             commands={
-                "base_velocity": mdp.VelocityCommandCfg(
+                "base_velocity": FlatBrakeVelocityCommandCfg(
                     lin_vel_x=(-0.55, 0.60),
                     lin_vel_y=(0.0, 0.0),
                     ang_vel_z=(-1.20, 1.20),
-                    rel_standing_envs=0.0 if play else 0.28,
-                    rel_straight_envs=0.0 if play else 0.20,
-                    initial_phase_time=0.0 if play else 1.0,
+                    rel_standing_envs=0.0 if play else 0.30,
+                    rel_straight_envs=0.0 if play else 0.35,
+                    initial_phase_time=0.0 if play else 0.8,
                     ramp_rate=1.0,
-                    resampling_time_range=(4.5, 6.5),
+                    resampling_time_range=(3.0, 5.0),
                     sensor_bias=not play,
                 ),
             },
