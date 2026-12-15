@@ -93,8 +93,8 @@ class JumpVelocityCommandCfg(mdp.VelocityCommandCfg):
     low_speed_prob: float = 0.25
     low_speed_range: tuple[float, float] = (0.06, 0.22)
     pulse_delay_range: tuple[float, float] = (0.7, 1.4)
-    pulse_duration_range: tuple[float, float] = (0.25, 0.50)
-    long_hold_prob: float = 0.10
+    pulse_duration_range: tuple[float, float] = (0.36, 0.48)
+    long_hold_prob: float = 0.0
     long_hold_duration_range: tuple[float, float] = (1.5, 2.4)
 
     def build(self, env):
@@ -373,50 +373,56 @@ class JumpCycleReward:
         active = self.cycle_active & (up > 0.0)
 
         # 1) One-time monotonic GROUNDED crouch depth bootstrap (both wheels loaded -> blocks free-fall leg yank!).
-        # DEFAULT_SHOULDER_Q = -0.62; casters touch ground near q_sh = 0.00 -> target full crouch at -0.10 (+0.52 rad).
+        # DEFAULT_SHOULDER_Q = -0.62; casters touch ground near q_sh = 0.00 -> target deep crouch at -0.06 (+0.56 rad)
+        # so takeoff crouch (q ~ -0.06) is well separated from landing knee absorption (q ~ -0.32).
         both_wheels_grounded = (wheel_fz[:, 0] >= 5.0) & (wheel_fz[:, 1] >= 5.0)
         in_flight_phase = active & (~self.has_touched_down)
 
-        crouch_frac = ((q_mean - DEFAULT_SHOULDER_Q) / 0.52).clamp(0.0, 1.0)
+        crouch_frac = ((q_mean - DEFAULT_SHOULDER_Q) / 0.56).clamp(0.0, 1.0)
         crouch_ok = in_flight_phase & (~self.has_launched) & both_wheels_grounded & (caster_fz < 3.0)
         crouch_gain = torch.where(crouch_ok, (crouch_frac - self.crouch_peak).clamp_min(0.0), 0.0)
         self.crouch_peak = self.crouch_peak + crouch_gain
 
         # 2) One-time monotonic explosive upward takeoff speed THROUGH standing height (base_z >= 0.255 m).
-        # Calibrated to real CHN4 SysID physics (vz ceiling ~1.75-1.85 m/s with arm=0.04 & 4-Q Back-EMF).
-        vz_frac = ((vz_w - 0.25) / 1.55).clamp(0.0, 1.10)
+        # Calibrated to real CHN4 SysID physics (vz ceiling ~1.65-1.85 m/s with arm=0.04 & 4-Q Back-EMF).
+        vz_frac = ((vz_w - 0.30) / 1.45).clamp(0.0, 1.10)
         vz_ok = in_flight_phase & (base_z >= 0.255) & (caster_fz < 3.0)
         vz_gain = torch.where(vz_ok, (vz_frac - self.vz_peak).clamp_min(0.0), 0.0)
         self.vz_peak = self.vz_peak + vz_gain
 
-        # 3) One-time monotonic true CoM apex rise calibrated to real CHN4 SysID ceiling (0.285 m -> 0.370+ m).
+        # 3) One-time monotonic true CoM apex rise with strict 0.295 m floor (exact v4 gate!).
+        # Shallow +3.5 cm hop (0.305 m) scores only 0.12, forcing deep crouch for full real CHN4 apex (0.34-0.38 m).
         apex_rise = (base_z - NOMINAL_BASE_HEIGHT).clamp_min(0.0)
-        apex_frac = ((base_z - 0.285) / 0.085).clamp(0.0, 1.25)
+        apex_frac = ((base_z - 0.295) / 0.085).clamp(0.0, 1.25)
         apex_gain = torch.where(in_flight_phase, (apex_frac - self.apex_peak_frac).clamp_min(0.0), 0.0)
         self.apex_peak_frac = self.apex_peak_frac + apex_gain
         self.apex_peak_rise_m = torch.where(in_flight_phase, torch.maximum(self.apex_peak_rise_m, apex_rise), self.apex_peak_rise_m)
 
-        # 4) One-time monotonic BOTH-wheel ground clearance ONLY during true single-hop flight (base_z >= 0.282 m).
-        # Encourages full mid-air knee tuck up to ~24-26 cm both-wheel clearance on real hardware physics.
-        true_flight = in_flight_phase & ((base_z >= 0.282) | self.has_launched)
-        clr_frac = ((both_clr - 0.04) / 0.20).clamp(0.0, 1.15)
+        # 4) One-time monotonic BOTH-wheel ground clearance ONLY during true single-hop flight (base_z >= 0.285 m).
+        true_flight = in_flight_phase & ((base_z >= 0.285) | self.has_launched)
+        clr_frac = ((both_clr - 0.04) / 0.21).clamp(0.0, 1.15)
         clr_gain = torch.where(true_flight, (clr_frac - self.clr_peak_frac).clamp_min(0.0), 0.0)
         self.clr_peak_frac = self.clr_peak_frac + clr_gain
         self.clr_peak_m = torch.where(true_flight, torch.maximum(self.clr_peak_m, both_clr), self.clr_peak_m)
 
-        # Latch launch & track clear air ticks; latch touchdown on first landing to prevent pogo double-bounce.
-        self.has_launched = self.has_launched | (in_flight_phase & (base_z >= 0.288) & (both_clr >= 0.04))
+        # Latch launch & track clear air ticks; strict 0.295 m / 4.5 cm gate blocks lazy shallow-crouch hops.
+        self.has_launched = self.has_launched | (in_flight_phase & (base_z >= 0.295) & (both_clr >= 0.045))
         self.air_ticks = torch.where(
             active & self.has_launched & (~both_wheels_grounded), self.air_ticks + 1, self.air_ticks
         )
         self.has_touched_down = self.has_touched_down | (
             active & self.has_launched & (self.air_ticks >= 3) & both_wheels_grounded
         )
-        # Penalize bouncing back into the air after first touchdown (forces crisp dead-stick single landing).
+        # Penalize bouncing back into the air or blasting upward (vz > 0.55 m/s) during post-landing recovery.
         rebound_pen = torch.where(
-            active & self.has_touched_down & (~both_wheels_grounded), 4.0, 0.0
+            active & self.has_touched_down & (~both_wheels_grounded), 6.0, 0.0
         )
-        self.airborne_now = (both_clr >= 0.025) & (base_z >= 0.282)
+        post_land_blast = torch.where(
+            (self.absorb_s > 0.0) & (~cmd_on),
+            (vz_w - 0.55).clamp_min(0.0).square() * 4.0,
+            0.0,
+        )
+        self.airborne_now = (both_clr >= 0.025) & (base_z >= 0.285)
 
         # 5) Convex clean upright 2-wheel landing completion bonus (strongly favors 22-25cm full jump over 14cm hop).
         clean_touch = (
@@ -448,13 +454,13 @@ class JumpCycleReward:
         self.in_flight_window = cmd_on | (self.cycle_active & (~self.has_touched_down))
 
         event_rew = (
-            0.80 * crouch_gain
+            1.20 * crouch_gain
             + 2.00 * vz_gain
             + 6.00 * apex_gain
             + 7.00 * clr_gain
             + complete_bonus
         ) / dt
-        return event_rew - rebound_pen
+        return event_rew - rebound_pen - post_land_blast
 
 
 def jump_track_lin_vel_x_exp(env, std: float = 0.5) -> torch.Tensor:
@@ -600,12 +606,13 @@ def _make_jump_events(play: bool) -> dict:
             func=randomize_motors_v73,
             mode="reset",
             params={
-                # Real CHN4 SysID: sh_kp=81.5 (DR 75..92), sh_kd=1.12 (DR 0.95..1.50),
-                # 4-Q Back-EMF=1.65 (DR 1.1..2.2), wh_kd=0.84 (DR 0.70..1.25), delay=15ms (DR 10..25ms).
-                "sh_kp_range": (0.92, 1.13) if not play else (1.0, 1.0),
-                "sh_kd_range": (0.85, 1.34) if not play else (1.0, 1.0),
-                "wh_kd_range": (0.83, 1.49) if not play else (1.0, 1.0),
-                "sh_emf_range": (1.10, 2.20) if not play else (1.65, 1.65),
+                # Real CHN4 SysID centered (play=exact CHN4) with wider lower edge for light/cool motors:
+                # sh_kp=81.5 (DR 75..94), sh_kd=1.12 (DR 0.95..1.55), 4-Q Back-EMF=1.65 (DR 0.8..2.2),
+                # wh_kd=0.84 (DR 0.70..1.39), delay=15ms (DR 10..25ms).
+                "sh_kp_range": (0.92, 1.15) if not play else (1.0, 1.0),
+                "sh_kd_range": (0.85, 1.38) if not play else (1.0, 1.0),
+                "wh_kd_range": (0.83, 1.65) if not play else (1.0, 1.0),
+                "sh_emf_range": (0.80, 2.20) if not play else (1.65, 1.65),
                 "min_lag": 2 if not play else 3,
                 "max_lag": 5 if not play else 3,
             },
@@ -632,8 +639,8 @@ def _make_jump_events(play: bool) -> dict:
             func=dr.joint_armature,
             mode="startup",
             params={
-                # Measured real CHN4 mid-air reflected inertia: arm ~ 0.040 kg*m^2 (DR 0.028..0.052).
-                "ranges": (0.028, 0.052) if not play else (0.040, 0.040),
+                # Measured real CHN4 mid-air reflected inertia: arm ~ 0.040 kg*m^2 (DR 0.018..0.052).
+                "ranges": (0.018, 0.052) if not play else (0.040, 0.040),
                 "operation": "abs",
                 "asset_cfg": SceneEntityCfg("robot", joint_names=".*_shoulder_joint"),
             },
@@ -642,8 +649,8 @@ def _make_jump_events(play: bool) -> dict:
             func=dr.joint_friction,
             mode="startup",
             params={
-                # Measured real CHN4 shoulder gearbox friction: ~2.0 Nm (DR 0.8..3.5 Nm cold->warm).
-                "ranges": (0.8, 3.5) if not play else (2.0, 2.0),
+                # Measured real CHN4 shoulder gearbox friction: ~2.0 Nm (DR 0.3..3.5 Nm cold->warm).
+                "ranges": (0.3, 3.5) if not play else (2.0, 2.0),
                 "operation": "abs",
                 "asset_cfg": SceneEntityCfg("robot", joint_names=".*_shoulder_joint"),
             },
@@ -652,8 +659,8 @@ def _make_jump_events(play: bool) -> dict:
             func=dr.joint_damping,
             mode="startup",
             params={
-                # Measured real CHN4 shoulder viscous drag: ~0.45 Nm*s/rad (DR 0.20..0.80).
-                "ranges": (0.20, 0.80) if not play else (0.45, 0.45),
+                # Measured real CHN4 shoulder viscous drag: ~0.45 Nm*s/rad (DR 0.10..0.80).
+                "ranges": (0.10, 0.80) if not play else (0.45, 0.45),
                 "operation": "abs",
                 "asset_cfg": SceneEntityCfg("robot", joint_names=".*_shoulder_joint"),
             },
@@ -702,7 +709,7 @@ class FlamingoJumpEnvCfg(ManagerBasedRlEnvCfg):
             "track_ang_vel_z_exp_tight": RewardTermCfg(func=mdp.reward, weight=0.8, params={"kind": "track_ang_vel_z_exp", "std": 0.12}),
             # 3. Gated flat posture/grounding terms (flat_ground_airborne turns back ON right after touchdown!)
             "lin_vel_z_l2": RewardTermCfg(func=flat_only_reward, weight=-3.0, params={"kind": "lin_vel_z_l2"}),
-            "flat_ground_airborne": RewardTermCfg(func=non_flight_airborne_penalty, weight=-2.5),
+            "flat_ground_airborne": RewardTermCfg(func=non_flight_airborne_penalty, weight=-6.0),
             "base_height_l2": RewardTermCfg(func=flat_only_reward, weight=-12.0, params={"kind": "base_height_l2", "target_height": NOMINAL_BASE_HEIGHT}),
             "joint_deviation_shoulder": RewardTermCfg(func=flat_only_reward, weight=-0.6, params={"kind": "joint_deviation_shoulder"}),
             "moving_flat_posture": RewardTermCfg(func=flat_only_standing_posture, weight=-2.5),
@@ -722,7 +729,7 @@ class FlamingoJumpEnvCfg(ManagerBasedRlEnvCfg):
             ),
             "zero_command_oscillation": RewardTermCfg(func=flat_only_zero_oscillation, weight=-3.0),
             # 6. Hardware safety & smoothness
-            "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-3.5),
+            "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-4.5),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
             "base_contact": RewardTermCfg(func=mdp.reward, weight=-6.0, params={"kind": "base_contact_penalty"}),
             "undesired_contacts": RewardTermCfg(func=mdp.reward, weight=-1.0, params={"kind": "undesired_contacts"}),
