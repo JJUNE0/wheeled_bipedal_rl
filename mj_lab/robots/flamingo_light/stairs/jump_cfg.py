@@ -1,4 +1,4 @@
-"""TRAINING_SIM: Flamingo Light v7.3 flat driving + height-controlled in-place & running jump task.
+"""TRAINING_SIM: Flamingo Light v7.3 flat driving + binary button-triggered in-place & running jump.
 
 Hardware & deployment contract (100% compatible with existing 69-dim SDK / sim2sim):
 - XML: flamingo_light_v01_2_2.xml (front nose pins ON, simulated shoulder stops disabled).
@@ -6,9 +6,9 @@ Hardware & deployment contract (100% compatible with existing 69-dim SDK / sim2s
   10..30 ms delay DR) + real-hardware wheel friction/damping DR + widened shoulder DR for safe
   pre-SysID real-hardware jump testing.
 - Actions (4-dim): BrakedShoulderAction clip(-0.40 + 0.48*a, -0.77, +0.07) + wheel velocity (+/-10 rad/s).
-- Actor obs (69-dim = 23 x 3 history): reuses the unused command[1] (vy) slot as jump_cmd (m):
-    * command[1] == 0.0        : flat standstill / driving / braking (flat_s2 quality)
-    * command[1] in [0.08,0.24]: instantaneous jump trigger with target both-wheel clearance (m)
+- Actor obs (69-dim = 23 x 3 history): reuses the unused command[1] (vy) slot as a binary jump button:
+    * command[1] == 0.0: flat standstill / driving / braking (flat_s2 quality)
+    * command[1] == 1.0: instantaneous jump trigger (in-place when vx=0, forward running jump when vx>0)
   Matches sdk/flamingo_light/f4_light_sdk/extensions/observation.py bit-for-bit (near_zero already
   checks abs(command[1]) <= 0.02 so wheel_position_error auto-releases during jumps).
 """
@@ -73,27 +73,27 @@ __all__ = [
 
 
 # ---------------------------------------------------------------------------
-# 1. Command Generator: command[1] (vy slot) = instantaneous jump height (m)
+# 1. Command Generator: command[1] (vy slot) = binary jump button (0.0 or 1.0)
 # ---------------------------------------------------------------------------
 
 @dataclass(kw_only=True)
 class JumpVelocityCommandCfg(mdp.VelocityCommandCfg):
-    """Flat driving + braking + in-place & forward running jump command generator.
+    """Flat driving + braking + button-triggered in-place & forward running jump command generator.
 
     - command[:, 0]: vx (ramped at ramp_rate = 1.0 m/s^2)
-    - command[:, 1]: jump_cmd in [0, jump_height_range[1]] (STEPPED instantaneously like a button)
+    - command[:, 1]: jump_cmd in {0.0, 1.0} (STEPPED instantaneously like a gamepad button)
     - command[:, 2]: wz (ramped at yaw_ramp_rate = 2.0 rad/s^2)
     """
 
     yaw_ramp_rate: float = 2.0
-    jump_height_range: tuple[float, float] = (0.08, 0.24)
+    jump_trigger_value: float = 1.0
     in_place_jump_prob: float = 0.35
     running_jump_prob: float = 0.35
     running_jump_vx_range: tuple[float, float] = (0.15, 0.55)
     low_speed_prob: float = 0.25
     low_speed_range: tuple[float, float] = (0.06, 0.22)
     pulse_delay_range: tuple[float, float] = (0.7, 1.4)
-    pulse_duration_range: tuple[float, float] = (0.40, 0.80)
+    pulse_duration_range: tuple[float, float] = (0.40, 0.75)
     long_hold_prob: float = 0.12
     long_hold_duration_range: tuple[float, float] = (1.5, 2.4)
 
@@ -164,16 +164,15 @@ class JumpVelocityCommand(mdp.VelocityCommand):
             vx[is_flat] = f_vx
             wz[is_flat] = f_wz
 
-        # 2) In-place vertical jump (vx = 0, wz = 0, pulse jump_cmd)
+        # 2) In-place vertical jump (vx = 0, wz = 0, binary button pulse jump_cmd = 1.0)
         if is_in_place.any():
-            ni = int(is_in_place.sum().item())
-            jump_h[is_in_place] = torch.empty(ni, device=dev).uniform_(*self.cfg.jump_height_range)
+            jump_h[is_in_place] = self.cfg.jump_trigger_value
 
-        # 3) Forward running jump (vx in [0.15, 0.55], wz = 0, pulse jump_cmd)
+        # 3) Forward running jump (vx in [0.15, 0.55], wz = 0, binary button pulse jump_cmd = 1.0)
         if is_running.any():
             nr = int(is_running.sum().item())
             vx[is_running] = torch.empty(nr, device=dev).uniform_(*self.cfg.running_jump_vx_range)
-            jump_h[is_running] = torch.empty(nr, device=dev).uniform_(*self.cfg.jump_height_range)
+            jump_h[is_running] = self.cfg.jump_trigger_value
 
         self.target[env_ids, 0] = vx
         self.target[env_ids, 1] = 0.0  # Instantaneous pulse is driven by pending_jump_h below
@@ -215,7 +214,7 @@ class JumpVelocityCommand(mdp.VelocityCommand):
         seg_t = self.segment_elapsed_s[ids]
         dly = self.pulse_delay_s[ids]
         dur = self.pulse_dur_s[ids]
-        pulse_on = ready & (self.pending_jump_h[ids] > 0.02) & (seg_t >= dly) & (seg_t < dly + dur)
+        pulse_on = ready & (self.pending_jump_h[ids] > 0.5) & (seg_t >= dly) & (seg_t < dly + dur)
         jump_cur = torch.where(pulse_on, self.pending_jump_h[ids], torch.zeros_like(vx_cur))
 
         new_cmd = torch.stack((vx_cur, jump_cur, wz_cur), dim=1)
@@ -238,17 +237,21 @@ def _both_wheel_clearance(env) -> torch.Tensor:
 def _in_jump_window(env) -> torch.Tensor:
     if "jump_cycle" in env.reward_manager._term_names:
         return env.reward_manager.get_term_cfg("jump_cycle").func.in_jump_window
-    return mdp.velocity(env).command[:, 1] > 0.02
+    return mdp.velocity(env).command[:, 1] > 0.5
 
 
 class JumpCycleReward:
-    """Height-controlled, symmetric 2-wheel jump state machine (in-place and running).
+    """Simple button-triggered counter-movement 2-wheel jump state machine (in-place and running).
 
-    Per jump trigger (command[:, 1] = target_h in [0.08, 0.24] m):
-    1. Crouch bootstrap (+0.35 one-time monotonic crouch depth) & launch velocity (+0.50 one-time vz).
-    2. Flight height ascent (+3.5 one-time monotonic min(wheel_L, wheel_R) clearance up to target_h).
-    3. Clean upright 2-wheel landing completion (+7.0 * exp(-((peak - target_h)/0.055)^2)).
-    4. Keeps in_jump_window active through 0.40s landing absorption so flat penalties do not fight takeoff/landing.
+    Per button trigger (command[:, 1] > 0.5):
+    1. Crouch bootstrap (+0.50 one-time monotonic crouch depth, caster-free).
+    2. Explosive upward takeoff speed (+1.50 one-time monotonic vz up to 2.0 m/s).
+    3. True CoM vertical launch (+4.00 one-time monotonic base_z rise above 0.285 m -> 0.42+ m;
+       prevents lazy knee-tuck hops that keep base_z flat at 0.287 m).
+    4. Both-wheel ground clearance (+5.00 one-time monotonic min(wheel_L, wheel_R) up to 0.27 m).
+    5. Clean upright 2-wheel landing completion (+10.0 * jump_quality * spot_factor), scaling
+       monotonically with both CoM apex rise and both-wheel clearance (no narrow height-matching cliff).
+    6. Keeps in_jump_window active through 0.40s landing absorption so flat penalties never fight takeoff/landing.
     """
 
     def __init__(self, cfg, env):
@@ -258,9 +261,10 @@ class JumpCycleReward:
         self.cycle_active = torch.zeros(n, dtype=torch.bool, device=dev)
         self.cycle_done = torch.zeros(n, dtype=torch.bool, device=dev)
         self.has_launched = torch.zeros(n, dtype=torch.bool, device=dev)
-        self.target_h = torch.full((n,), 0.15, device=dev)
         self.crouch_peak = torch.zeros(n, device=dev)
         self.vz_peak = torch.zeros(n, device=dev)
+        self.apex_peak_frac = torch.zeros(n, device=dev)
+        self.apex_peak_rise_m = torch.zeros(n, device=dev)
         self.clr_peak_frac = torch.zeros(n, device=dev)
         self.clr_peak_m = torch.zeros(n, device=dev)
         self.landing_ticks = torch.zeros(n, dtype=torch.long, device=dev)
@@ -274,7 +278,7 @@ class JumpCycleReward:
         # Live metrics
         self.jumps_completed = torch.zeros(n, dtype=torch.long, device=dev)
         self.last_peak_m = torch.zeros(n, device=dev)
-        self.last_err_m = torch.zeros(n, device=dev)
+        self.last_apex_rise_m = torch.zeros(n, device=dev)
         self.airborne_now = torch.zeros(n, dtype=torch.bool, device=dev)
 
     def reset(self, env_ids=None):
@@ -282,9 +286,10 @@ class JumpCycleReward:
         self.cycle_active[ids] = False
         self.cycle_done[ids] = False
         self.has_launched[ids] = False
-        self.target_h[ids] = 0.15
         self.crouch_peak[ids] = 0.0
         self.vz_peak[ids] = 0.0
+        self.apex_peak_frac[ids] = 0.0
+        self.apex_peak_rise_m[ids] = 0.0
         self.clr_peak_frac[ids] = 0.0
         self.clr_peak_m[ids] = 0.0
         self.landing_ticks[ids] = 0
@@ -297,15 +302,14 @@ class JumpCycleReward:
         self.in_place_jump[ids] = False
         self.jumps_completed[ids] = 0
         self.last_peak_m[ids] = 0.0
-        self.last_err_m[ids] = 0.0
+        self.last_apex_rise_m[ids] = 0.0
         self.airborne_now[ids] = False
 
     def __call__(self, env) -> torch.Tensor:
         dt = env.step_dt
         d, v = mdp.data(env), mdp.velocity(env)
         cmd = v.command
-        jump_cmd = cmd[:, 1]
-        cmd_on = jump_cmd > 0.025
+        cmd_on = cmd[:, 1] > 0.5
         up = mdp.upright(env)
         g_z = (-d.projected_gravity_b[:, 2]).clamp(-1.0, 1.0)
         tilt = torch.acos(g_z)
@@ -317,6 +321,7 @@ class JumpCycleReward:
         wheel_fz = (-torch.nan_to_num(env.scene["feet"].data.force[..., 2], nan=0.0)).clamp_min(0.0)
         caster_fz = (-torch.nan_to_num(env.scene["casters"].data.force[..., 2], nan=0.0)).clamp_min(0.0).sum(dim=1)
         both_clr = _both_wheel_clearance(env)
+        base_z = d.root_link_pos_w[:, 2] - env.scene.env_origins[:, 2]
         vz_w = d.root_link_lin_vel_w[:, 2]
 
         # Cooldown logic: release cycle_done after button release (0.30s) or long continuous hold (1.2s).
@@ -328,13 +333,14 @@ class JumpCycleReward:
         self.cycle_done = torch.where(rearm, False, self.cycle_done)
         self.absorb_s = (self.absorb_s - dt).clamp_min(0.0)
 
-        # Start a new jump cycle when jump_cmd turns on and previous cycle is re-armed.
+        # Start a new jump cycle when jump button turns on and previous cycle is re-armed.
         newly_started = cmd_on & (~self.cycle_active) & (~self.cycle_done)
         self.cycle_active = self.cycle_active | newly_started
-        self.target_h = torch.where(newly_started, jump_cmd.clamp(0.06, 0.30), self.target_h)
         self.has_launched = torch.where(newly_started, False, self.has_launched)
         self.crouch_peak = torch.where(newly_started, 0.0, self.crouch_peak)
         self.vz_peak = torch.where(newly_started, 0.0, self.vz_peak)
+        self.apex_peak_frac = torch.where(newly_started, 0.0, self.apex_peak_frac)
+        self.apex_peak_rise_m = torch.where(newly_started, 0.0, self.apex_peak_rise_m)
         self.clr_peak_frac = torch.where(newly_started, 0.0, self.clr_peak_frac)
         self.clr_peak_m = torch.where(newly_started, 0.0, self.clr_peak_m)
         self.landing_ticks = torch.where(newly_started, 0, self.landing_ticks)
@@ -358,25 +364,28 @@ class JumpCycleReward:
         crouch_gain = torch.where(crouch_ok, (crouch_frac - self.crouch_peak).clamp_min(0.0), 0.0)
         self.crouch_peak = self.crouch_peak + crouch_gain
 
-        # 2) One-time monotonic upward takeoff speed bootstrap.
-        vz_frac = (vz_w / 1.8).clamp(0.0, 1.0)
+        # 2) One-time monotonic explosive upward takeoff velocity (up to 2.0 m/s).
+        vz_frac = (vz_w / 2.0).clamp(0.0, 1.0)
         vz_ok = active & (caster_fz < 3.0)
         vz_gain = torch.where(vz_ok, (vz_frac - self.vz_peak).clamp_min(0.0), 0.0)
         self.vz_peak = self.vz_peak + vz_gain
 
-        # 3) One-time monotonic BOTH-wheel ground clearance up to target_h.
-        clr_frac = (both_clr / self.target_h.clamp_min(0.05)).clamp(0.0, 1.05)
+        # 3) One-time monotonic true CoM apex rise above standing (0.285 m -> 0.42+ m; blocks lazy knee-tuck hack!).
+        apex_rise = (base_z - NOMINAL_BASE_HEIGHT).clamp_min(0.0)
+        apex_frac = ((base_z - 0.285) / 0.135).clamp(0.0, 1.20)
+        apex_gain = torch.where(active, (apex_frac - self.apex_peak_frac).clamp_min(0.0), 0.0)
+        self.apex_peak_frac = self.apex_peak_frac + apex_gain
+        self.apex_peak_rise_m = torch.where(active, torch.maximum(self.apex_peak_rise_m, apex_rise), self.apex_peak_rise_m)
+
+        # 4) One-time monotonic BOTH-wheel ground clearance (linear up to 27.6 cm; no narrow height-matching trap).
+        clr_frac = (both_clr / 0.24).clamp(0.0, 1.15)
         clr_gain = torch.where(active, (clr_frac - self.clr_peak_frac).clamp_min(0.0), 0.0)
         self.clr_peak_frac = self.clr_peak_frac + clr_gain
         self.clr_peak_m = torch.where(active, torch.maximum(self.clr_peak_m, both_clr), self.clr_peak_m)
-        self.has_launched = self.has_launched | (active & (self.clr_peak_m >= 0.035))
+        self.has_launched = self.has_launched | (active & (self.clr_peak_m >= 0.05))
         self.airborne_now = both_clr >= 0.025
 
-        # Gentle overshoot penalty so jump_cmd controls height accurately (8cm != 24cm).
-        overshoot = (both_clr - self.target_h - 0.04).clamp_min(0.0) / 0.10
-        overshoot_pen = torch.where(active, 1.5 * overshoot.square(), 0.0)
-
-        # 4) Clean upright 2-wheel landing completion bonus.
+        # 5) Clean upright 2-wheel landing completion bonus (monotonically scales with apex + wheel clearance).
         clean_touch = (
             active
             & self.has_launched
@@ -388,25 +397,29 @@ class JumpCycleReward:
         self.landing_ticks = torch.where(clean_touch, self.landing_ticks + 1, 0)
         completed = active & (self.landing_ticks >= 5)
 
-        height_err = (self.clr_peak_m - self.target_h).abs()
-        height_acc = torch.exp(-(height_err / 0.055).square())
-        # Keep in-place jump landing close to takeoff spot (within ~15 cm).
+        jump_quality = 0.45 * self.apex_peak_frac.clamp(0.0, 1.1) + 0.55 * self.clr_peak_frac.clamp(0.0, 1.1)
         land_xy_err = (d.root_link_pos_w[:, :2] - self.takeoff_xy).norm(dim=1)
-        spot_acc = torch.where(self.in_place_jump, torch.exp(-(land_xy_err / 0.20).square()), torch.ones_like(land_xy_err))
-        complete_bonus = torch.where(completed, 7.0 * height_acc * (0.5 + 0.5 * spot_acc), 0.0)
+        spot_acc = torch.where(self.in_place_jump, torch.exp(-(land_xy_err / 0.22).square()), torch.ones_like(land_xy_err))
+        complete_bonus = torch.where(completed, 10.0 * jump_quality * (0.6 + 0.4 * spot_acc), 0.0)
 
         # Record metrics & close cycle cleanly with 0.40s landing absorption window.
         self.jumps_completed = self.jumps_completed + completed.long()
         self.last_peak_m = torch.where(completed, self.clr_peak_m, self.last_peak_m)
-        self.last_err_m = torch.where(completed, height_err, self.last_err_m)
+        self.last_apex_rise_m = torch.where(completed, self.apex_peak_rise_m, self.last_apex_rise_m)
         self.cycle_active = torch.where(completed, False, self.cycle_active)
         self.cycle_done = torch.where(completed, True, self.cycle_done)
         self.absorb_s = torch.where(completed, 0.40, self.absorb_s)
 
         self.in_jump_window = cmd_on | self.cycle_active | (self.absorb_s > 0.0)
 
-        event_rew = (0.35 * crouch_gain + 0.50 * vz_gain + 3.5 * clr_gain + complete_bonus) / dt
-        return event_rew - overshoot_pen
+        event_rew = (
+            0.50 * crouch_gain
+            + 1.50 * vz_gain
+            + 4.00 * apex_gain
+            + 5.00 * clr_gain
+            + complete_bonus
+        ) / dt
+        return event_rew
 
 
 def jump_track_lin_vel_x_exp(env, std: float = 0.5) -> torch.Tensor:
@@ -478,13 +491,13 @@ def metric_peak_jump_cm(env) -> torch.Tensor:
     return torch.zeros_like(fn.last_peak_m)
 
 
-def metric_jump_err_cm(env) -> torch.Tensor:
+def metric_peak_apex_cm(env) -> torch.Tensor:
     fn = env.reward_manager.get_term_cfg("jump_cycle").func
     done = fn.jumps_completed > 0
     if done.any():
-        mean_cm = fn.last_err_m[done].mean() * 100.0
-        return torch.where(done, fn.last_err_m * 100.0, mean_cm)
-    return torch.zeros_like(fn.last_err_m)
+        mean_cm = fn.last_apex_rise_m[done].mean() * 100.0
+        return torch.where(done, fn.last_apex_rise_m * 100.0, mean_cm)
+    return torch.zeros_like(fn.last_apex_rise_m)
 
 
 def metric_jump_airborne_frac(env) -> torch.Tensor:
@@ -651,7 +664,7 @@ class FlamingoJumpEnvCfg(ManagerBasedRlEnvCfg):
             ),
             "zero_command_oscillation": RewardTermCfg(func=flat_only_zero_oscillation, weight=-3.0),
             # 6. Hardware safety & smoothness
-            "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-6.0),
+            "shoulder_limit_penalty": RewardTermCfg(func=shoulder_limit_penalty, weight=-3.5),
             "excessive_tilt": RewardTermCfg(func=excessive_tilt_penalty, weight=-4.0, params={"soft_rad": 0.50, "scale": 0.10}),
             "base_contact": RewardTermCfg(func=mdp.reward, weight=-6.0, params={"kind": "base_contact_penalty"}),
             "undesired_contacts": RewardTermCfg(func=mdp.reward, weight=-1.0, params={"kind": "undesired_contacts"}),
@@ -721,7 +734,7 @@ class FlamingoJumpEnvCfg(ManagerBasedRlEnvCfg):
             metrics={
                 "jumps_completed": MetricsTermCfg(func=metric_jumps_completed),
                 "peak_jump_cm": MetricsTermCfg(func=metric_peak_jump_cm),
-                "jump_err_cm": MetricsTermCfg(func=metric_jump_err_cm),
+                "peak_apex_cm": MetricsTermCfg(func=metric_peak_apex_cm),
                 "airborne_frac": MetricsTermCfg(func=metric_jump_airborne_frac),
             },
         )
