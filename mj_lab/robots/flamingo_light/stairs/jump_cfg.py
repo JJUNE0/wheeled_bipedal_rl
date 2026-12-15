@@ -87,13 +87,13 @@ class JumpVelocityCommandCfg(mdp.VelocityCommandCfg):
 
     yaw_ramp_rate: float = 2.0
     jump_trigger_value: float = 1.0
-    in_place_jump_prob: float = 0.35
-    running_jump_prob: float = 0.35
+    in_place_jump_prob: float = 0.42
+    running_jump_prob: float = 0.33
     running_jump_vx_range: tuple[float, float] = (0.15, 0.55)
     low_speed_prob: float = 0.25
     low_speed_range: tuple[float, float] = (0.06, 0.22)
     pulse_delay_range: tuple[float, float] = (0.7, 1.4)
-    pulse_duration_range: tuple[float, float] = (0.25, 0.55)
+    pulse_duration_range: tuple[float, float] = (0.25, 0.50)
     long_hold_prob: float = 0.10
     long_hold_duration_range: tuple[float, float] = (1.5, 2.4)
 
@@ -261,6 +261,8 @@ class JumpCycleReward:
         self.cycle_active = torch.zeros(n, dtype=torch.bool, device=dev)
         self.cycle_done = torch.zeros(n, dtype=torch.bool, device=dev)
         self.has_launched = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.air_ticks = torch.zeros(n, dtype=torch.long, device=dev)
+        self.has_touched_down = torch.zeros(n, dtype=torch.bool, device=dev)
         self.crouch_peak = torch.zeros(n, device=dev)
         self.vz_peak = torch.zeros(n, device=dev)
         self.apex_peak_frac = torch.zeros(n, device=dev)
@@ -286,6 +288,8 @@ class JumpCycleReward:
         self.cycle_active[ids] = False
         self.cycle_done[ids] = False
         self.has_launched[ids] = False
+        self.air_ticks[ids] = 0
+        self.has_touched_down[ids] = False
         self.crouch_peak[ids] = 0.0
         self.vz_peak[ids] = 0.0
         self.apex_peak_frac[ids] = 0.0
@@ -337,6 +341,8 @@ class JumpCycleReward:
         newly_started = cmd_on & (~self.cycle_active) & (~self.cycle_done)
         self.cycle_active = self.cycle_active | newly_started
         self.has_launched = torch.where(newly_started, False, self.has_launched)
+        self.air_ticks = torch.where(newly_started, 0, self.air_ticks)
+        self.has_touched_down = torch.where(newly_started, False, self.has_touched_down)
         self.crouch_peak = torch.where(newly_started, 0.0, self.crouch_peak)
         self.vz_peak = torch.where(newly_started, 0.0, self.vz_peak)
         self.apex_peak_frac = torch.where(newly_started, 0.0, self.apex_peak_frac)
@@ -358,39 +364,53 @@ class JumpCycleReward:
         active = self.cycle_active & (up > 0.0)
 
         # 1) One-time monotonic GROUNDED crouch depth bootstrap (both wheels loaded -> blocks free-fall leg yank!).
-        # DEFAULT_SHOULDER_Q = -0.62; casters touch ground near q_sh = 0.00 -> target full crouch at -0.12 (+0.50 rad).
+        # DEFAULT_SHOULDER_Q = -0.62; casters touch ground near q_sh = 0.00 -> target full crouch at -0.10 (+0.52 rad).
         both_wheels_grounded = (wheel_fz[:, 0] >= 5.0) & (wheel_fz[:, 1] >= 5.0)
-        crouch_frac = ((q_mean - DEFAULT_SHOULDER_Q) / 0.50).clamp(0.0, 1.0)
-        crouch_ok = active & (~self.has_launched) & both_wheels_grounded & (caster_fz < 3.0)
+        in_flight_phase = active & (~self.has_touched_down)
+
+        crouch_frac = ((q_mean - DEFAULT_SHOULDER_Q) / 0.52).clamp(0.0, 1.0)
+        crouch_ok = in_flight_phase & (~self.has_launched) & both_wheels_grounded & (caster_fz < 3.0)
         crouch_gain = torch.where(crouch_ok, (crouch_frac - self.crouch_peak).clamp_min(0.0), 0.0)
         self.crouch_peak = self.crouch_peak + crouch_gain
 
         # 2) One-time monotonic explosive upward takeoff speed THROUGH standing height (base_z >= 0.255 m).
-        # Gating by base_z >= 0.255 blocks farming vz by merely standing back up slowly from a crouch.
-        vz_frac = ((vz_w - 0.30) / 1.70).clamp(0.0, 1.0)
-        vz_ok = active & (base_z >= 0.255) & (caster_fz < 3.0)
+        # Frozen after first touchdown so pogo-stick double-bouncing cannot farm extra takeoff reward.
+        vz_frac = ((vz_w - 0.30) / 1.80).clamp(0.0, 1.0)
+        vz_ok = in_flight_phase & (base_z >= 0.255) & (caster_fz < 3.0)
         vz_gain = torch.where(vz_ok, (vz_frac - self.vz_peak).clamp_min(0.0), 0.0)
         self.vz_peak = self.vz_peak + vz_gain
 
-        # 3) One-time monotonic true CoM apex rise above standing (0.285 m -> 0.42+ m).
+        # 3) One-time monotonic true CoM apex rise calibrated to real 9.2kg physics ceiling (0.295 m -> 0.385+ m).
+        # Shallow +3cm hop (0.303m) scores only 0.09, whereas full-power 0.38m scores ~0.95 (10x incentive!).
         apex_rise = (base_z - NOMINAL_BASE_HEIGHT).clamp_min(0.0)
-        apex_frac = ((base_z - 0.285) / 0.135).clamp(0.0, 1.20)
-        apex_gain = torch.where(active, (apex_frac - self.apex_peak_frac).clamp_min(0.0), 0.0)
+        apex_frac = ((base_z - 0.295) / 0.090).clamp(0.0, 1.25)
+        apex_gain = torch.where(in_flight_phase, (apex_frac - self.apex_peak_frac).clamp_min(0.0), 0.0)
         self.apex_peak_frac = self.apex_peak_frac + apex_gain
-        self.apex_peak_rise_m = torch.where(active, torch.maximum(self.apex_peak_rise_m, apex_rise), self.apex_peak_rise_m)
+        self.apex_peak_rise_m = torch.where(in_flight_phase, torch.maximum(self.apex_peak_rise_m, apex_rise), self.apex_peak_rise_m)
 
-        # 4) One-time monotonic BOTH-wheel ground clearance ONLY during true upward flight (base_z >= 0.285 m or launched).
-        # Completely blocks free-fall knee-tuck hack (where base_z drops to ~0.22 m while clr=10 cm).
-        true_flight = active & ((base_z >= 0.285) | self.has_launched)
-        clr_frac = (both_clr / 0.24).clamp(0.0, 1.15)
+        # 4) One-time monotonic BOTH-wheel ground clearance ONLY during true single-hop flight (base_z >= 0.285 m).
+        # Encourages full mid-air knee tuck up to ~25-27 cm both-wheel clearance.
+        true_flight = in_flight_phase & ((base_z >= 0.285) | self.has_launched)
+        clr_frac = ((both_clr - 0.04) / 0.21).clamp(0.0, 1.15)
         clr_gain = torch.where(true_flight, (clr_frac - self.clr_peak_frac).clamp_min(0.0), 0.0)
         self.clr_peak_frac = self.clr_peak_frac + clr_gain
         self.clr_peak_m = torch.where(true_flight, torch.maximum(self.clr_peak_m, both_clr), self.clr_peak_m)
-        # Latch has_launched ONLY when robot genuinely launches upward (base_z >= 0.295 m AND both wheels >= 4 cm off ground).
-        self.has_launched = self.has_launched | (active & (base_z >= 0.295) & (both_clr >= 0.04))
+
+        # Latch launch & track clear air ticks; latch touchdown on first landing to prevent pogo double-bounce.
+        self.has_launched = self.has_launched | (in_flight_phase & (base_z >= 0.295) & (both_clr >= 0.04))
+        self.air_ticks = torch.where(
+            active & self.has_launched & (~both_wheels_grounded), self.air_ticks + 1, self.air_ticks
+        )
+        self.has_touched_down = self.has_touched_down | (
+            active & self.has_launched & (self.air_ticks >= 3) & both_wheels_grounded
+        )
+        # Penalize bouncing back into the air after first touchdown (forces crisp dead-stick single landing).
+        rebound_pen = torch.where(
+            active & self.has_touched_down & (~both_wheels_grounded), 4.0, 0.0
+        )
         self.airborne_now = (both_clr >= 0.025) & (base_z >= 0.285)
 
-        # 5) Clean upright 2-wheel landing completion bonus (monotonically scales with apex + wheel clearance).
+        # 5) Convex clean upright 2-wheel landing completion bonus (strongly favors 22-25cm full jump over 14cm hop).
         clean_touch = (
             active
             & self.has_launched
@@ -401,10 +421,12 @@ class JumpCycleReward:
         self.landing_ticks = torch.where(clean_touch, self.landing_ticks + 1, 0)
         completed = active & (self.landing_ticks >= 5)
 
-        jump_quality = 0.45 * self.apex_peak_frac.clamp(0.0, 1.1) + 0.55 * self.clr_peak_frac.clamp(0.0, 1.1)
+        jump_quality = (
+            0.45 * self.apex_peak_frac.clamp(0.0, 1.15) + 0.55 * self.clr_peak_frac.clamp(0.0, 1.15)
+        ).clamp(0.0, 1.15)
         land_xy_err = (d.root_link_pos_w[:, :2] - self.takeoff_xy).norm(dim=1)
-        spot_acc = torch.where(self.in_place_jump, torch.exp(-(land_xy_err / 0.22).square()), torch.ones_like(land_xy_err))
-        complete_bonus = torch.where(completed, 10.0 * jump_quality * (0.6 + 0.4 * spot_acc), 0.0)
+        spot_acc = torch.where(self.in_place_jump, torch.exp(-(land_xy_err / 0.28).square()), torch.ones_like(land_xy_err))
+        complete_bonus = torch.where(completed, 14.0 * jump_quality.pow(1.5) * (0.75 + 0.25 * spot_acc), 0.0)
 
         # Record metrics & close cycle cleanly with 0.40s landing absorption window.
         self.jumps_completed = self.jumps_completed + completed.long()
@@ -417,13 +439,13 @@ class JumpCycleReward:
         self.in_jump_window = cmd_on | self.cycle_active | (self.absorb_s > 0.0)
 
         event_rew = (
-            0.50 * crouch_gain
+            0.80 * crouch_gain
             + 2.00 * vz_gain
-            + 5.00 * apex_gain
-            + 5.00 * clr_gain
+            + 6.00 * apex_gain
+            + 7.00 * clr_gain
             + complete_bonus
         ) / dt
-        return event_rew
+        return event_rew - rebound_pen
 
 
 def jump_track_lin_vel_x_exp(env, std: float = 0.5) -> torch.Tensor:
