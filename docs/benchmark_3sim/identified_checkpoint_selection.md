@@ -82,3 +82,14 @@ Original checkout/configurations remain read-only.
 cd /home/cocel/Desktop/bjy/wheeled_bipedal_rl
 /home/cocel/anaconda3/envs/sdk/bin/python -m sim2sim.flamingo_light.evaluate --config /home/cocel/orca/workspaces/wheeled_bipedal_rl/cory/artifacts/benchmark_3sim/identified_search/best_identified.yaml --physics identified
 ```
+
+## Stock evaluator cross-check
+
+The selected artifact also passed the unchanged `sim2sim.flamingo_light.evaluate`
+CLI with its defaults (45 s stand, 10 s warmup, forward .3 m/s): wheel-speed std
+0.03693 m/s, pitch-rate std 0.07969 rad/s, endpoint displacement 0.000564 m,
+forward RMSE 0.07409 m/s, settling 8.10 s. This uses different measurement
+windows from the selection suite. Endpoint displacement can cancel over an
+oscillation cycle; the small endpoint value does not mean there is no movement.
+The nonzero wheel-speed/pitch-rate standard deviations remain relevant. See
+`canonical_best.csv` for the raw stock-evaluator result.
