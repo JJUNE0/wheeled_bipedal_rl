@@ -13,7 +13,7 @@ if not (
         "FLAMINGO_ASSET_DIR",
         str(ROOT / "assets/flamingo_light_v01_2_2"),
     )
-for folder in (ROOT, ROOT / "lab/common", ROOT / "lab/common/sacpp"):
+for folder in (ROOT / "lab", ROOT, ROOT / "lab/common", ROOT / "lab/common/sacpp"):
     sys.path.insert(0, str(folder))
 
 

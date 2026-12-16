@@ -10,9 +10,9 @@ from pathlib import Path
 
 os.environ.setdefault("MUJOCO_GL", "egl")
 
-REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
-SACPP_ROOT = REPO_ROOT / "mj_lab" / "sacpp"
-for _p in (str(REPO_ROOT), str(SACPP_ROOT)):
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
+SACPP_ROOT = REPO_ROOT / "lab/common/sacpp"
+for _p in (str(REPO_ROOT / "lab"), str(REPO_ROOT), str(SACPP_ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 

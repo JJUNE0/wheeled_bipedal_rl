@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "lab/common")]
+sys.path[:0] = [str(ROOT / "lab"), str(ROOT), str(ROOT / "lab/common")]
 from mj_lab.deployment_paths import sdk_root
 from flamingo_common.control import PacketPD
 

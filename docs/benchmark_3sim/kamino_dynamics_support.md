@@ -71,8 +71,8 @@ results. The runner now defaults to the corrected armature and a separate
 ## Reproduce
 
 ```bash
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/verify_kamino_dynamics.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/play_transfer_isaaclab3.py --device cuda:0 --seconds 0.005 --result-name isaaclab3_armature_check
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/verify_kamino_dynamics.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/play_transfer_isaaclab3.py --device cuda:0 --seconds 0.005 --result-name isaaclab3_armature_check
 ```
 
 Reports and logs: `artifacts/benchmark_3sim/kamino_dynamics_support.{json,log}`

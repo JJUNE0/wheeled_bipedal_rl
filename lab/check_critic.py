@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "lab/common")]
+sys.path[:0] = [str(ROOT / "lab"), str(ROOT), str(ROOT / "lab/common")]
 os.environ.setdefault(
     "FLAMINGO_ASSET_DIR",
     str(ROOT / "assets/flamingo_light_v01_2_2"),
@@ -73,7 +73,7 @@ def main():
     )
     reference = build_critic_obs()
     saved = Path(
-        "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42/mjlab_env.yaml"
+        "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/lab/mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42/mjlab_env.yaml"
     )
     saved_terms = yaml.safe_load(saved.read_text())["observations"]["critic"]["terms"]
     assert list(saved_terms) == list(reference.terms) == [t[0] for t in CRITIC_TERMS]

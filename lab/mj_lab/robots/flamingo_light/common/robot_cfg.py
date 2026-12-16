@@ -7,7 +7,7 @@ import mujoco
 from mjlab.actuator import IdealPdActuatorCfg
 from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 
-REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
 ROBOT_XML = REPO_ROOT / "assets/flamingo_light_v01_2_2/assets/xml/flamingo_light_v01_2_2.xml"
 
 SHOULDER_JOINTS = ("left_shoulder_joint", "right_shoulder_joint")

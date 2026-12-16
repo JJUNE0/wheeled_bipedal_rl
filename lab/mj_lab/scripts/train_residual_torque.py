@@ -206,18 +206,18 @@ def train(args, *, agent_factory=None, config_overrides=None, extra_sources=(), 
     cfg = environment_config(args)
     args.output.mkdir(parents=True,exist_ok=False)
     reference_file=json.loads(args.reference_config.read_text());reference=reference_file.get('flash_sac_agent') or reference_file['agent']
-    sources=[Path(__file__),Path('mj_lab/robots/tita/residual/flat_env_residual_torque_delay.py'),
-             Path('mj_lab/robots/tita/residual/flat_env_residual_torque.py'),Path('mj_lab/robots/tita/common/mdp.py'),
-             Path('mj_lab/robots/tita/common/robot_cfg.py'),Path('mj_lab/scripts/residual_training.py')]
+    sources=[Path(__file__),Path('lab/mj_lab/robots/tita/residual/flat_env_residual_torque_delay.py'),
+             Path('lab/mj_lab/robots/tita/residual/flat_env_residual_torque.py'),Path('lab/mj_lab/robots/tita/common/mdp.py'),
+             Path('lab/mj_lab/robots/tita/common/robot_cfg.py'),Path('lab/mj_lab/scripts/residual_training.py')]
     if hasattr(cfg,'pose_command_mode'):
-        sources.extend([Path('mj_lab/robots/tita/residual/flat_env_residual_torque_pose_delay.py'),
-                        Path('mj_lab/robots/tita/roll_pitch_height/flat_env_roll_pitch_height_cfg.py')])
+        sources.extend([Path('lab/mj_lab/robots/tita/residual/flat_env_residual_torque_pose_delay.py'),
+                        Path('lab/mj_lab/robots/tita/roll_pitch_height/flat_env_roll_pitch_height_cfg.py')])
     if isinstance(cfg,TitaFlatResidualTorqueSensorDelayEnvCfg):
-        sources.append(Path('mj_lab/robots/tita/residual/flat_env_residual_torque_sensor_delay.py'))
+        sources.append(Path('lab/mj_lab/robots/tita/residual/flat_env_residual_torque_sensor_delay.py'))
     if isinstance(cfg,(TitaFlatResidualTorqueLpfDelayEnvCfg,TitaFlatResidualTorqueCleanLpfDelayEnvCfg)):
-        sources.append(Path('mj_lab/robots/tita/residual/flat_env_residual_torque_lpf_delay.py'))
+        sources.append(Path('lab/mj_lab/robots/tita/residual/flat_env_residual_torque_lpf_delay.py'))
     if isinstance(cfg,TitaFlatResidualTorqueLpf500HzEnvCfg):
-        sources.append(Path('mj_lab/robots/tita/residual/flat_env_residual_torque_lpf_500hz.py'))
+        sources.append(Path('lab/mj_lab/robots/tita/residual/flat_env_residual_torque_lpf_500hz.py'))
     actor_hz=cfg.residual_manifest()['actor_hz']
     sources.extend(Path(source) for source in extra_sources)
     config=dict(cfg.residual_manifest(),execution_domain='TRAINING_SIM',evidence_status='NOT_TESTED',

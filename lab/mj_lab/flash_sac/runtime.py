@@ -11,7 +11,7 @@ import sys
 
 
 HERE = Path(__file__).resolve().parent
-REPO_ROOT = next(p for p in HERE.parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
+REPO_ROOT = next(p for p in HERE.parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
 RUNNER_CFG_PATH = HERE / "flash_sac_cfg.py"
 
 

@@ -188,8 +188,8 @@ def save_checkpoint(env, agent, cfg, output, task, step, extra_meta=None):
         playback_config_sha256=runtime.sha256(path / "env.yaml"))
     meta["training_source_sha256"] = {
         str(source.relative_to(REPO_ROOT)): runtime.sha256(source)
-        for source in sorted((REPO_ROOT / "mj_lab").rglob("*.py"))
-        if "logs" not in source.relative_to(REPO_ROOT / "mj_lab").parts
+        for source in sorted((REPO_ROOT / "lab/mj_lab").rglob("*.py"))
+        if "logs" not in source.relative_to(REPO_ROOT / "lab/mj_lab").parts
     }
     runtime.write_json(path / "ddt.json", meta)
     return path, meta

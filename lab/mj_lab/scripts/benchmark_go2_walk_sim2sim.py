@@ -19,7 +19,8 @@ import sys
 import numpy as np
 import onnxruntime as ort
 
-REPO = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
+REPO = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
+sys.path.insert(0, str(REPO / "lab"))
 from mj_lab.deployment_paths import require_sdk
 SDK_ROOT = require_sdk()
 SIM2SIM_PKG = SDK_ROOT / 'sim2sim/sim2sim_ros2_jazzy'

@@ -13,9 +13,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
+sys.path[:0] = [str(REPO_ROOT / "lab"), str(REPO_ROOT)]
 
 
 def export_ppo_onnx(runner, n_obs: int, out_path: Path) -> None:
@@ -41,7 +40,7 @@ def export_ppo_onnx(runner, n_obs: int, out_path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--save_dir", type=Path, default=REPO_ROOT / "mj_lab/logs/ppo/go2_bipedal_walk")
+    parser.add_argument("--save_dir", type=Path, default=REPO_ROOT / "lab/mj_lab/logs/ppo/go2_bipedal_walk")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--num_envs", type=int, default=4096)
     parser.add_argument("--num_steps_per_env", type=int, default=24)

@@ -323,7 +323,7 @@ class MjLabArgs(IsaacLabArgs):
     """nominal wheel velocity-control damping gain"""
     wheel_effort: float = 17.0
     """wheel joint torque limit (Nm)"""
-    save_dir: str = "mj_lab/logs/sacpp"
+    save_dir: str = "lab/mj_lab/logs/sacpp"
     """directory where mjlab SAC++ checkpoints and env configs are written"""
 
 

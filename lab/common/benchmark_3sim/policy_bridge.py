@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 TRAINING_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(TRAINING_ROOT))
+sys.path.insert(0, str(TRAINING_ROOT / "lab"))
 from mj_lab.deployment_paths import sdk_root
 RUNTIME = sdk_root()
 CONFIG = RUNTIME/'sim2real/flamingo_light/configs/flat_s2_20k.yaml'

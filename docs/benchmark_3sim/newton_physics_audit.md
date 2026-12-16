@@ -115,11 +115,11 @@ comes from the installed implementation and saved test outputs.
 ## Reproduce from cory
 
 ```bash
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/verify_kamino_dynamics.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/verify_newton_inertial.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/verify_newton_contact.py
-/home/cocel/anaconda3/envs/sdk/bin/python mj_lab/scripts/benchmark_3sim/verify_packetpd_values.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/play_transfer_isaaclab3.py --device cuda:0 --seconds 0.1 --result-name newton_full_physics_check
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/verify_kamino_dynamics.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/verify_newton_inertial.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/verify_newton_contact.py
+/home/cocel/anaconda3/envs/sdk/bin/python lab/mj_lab/scripts/benchmark_3sim/verify_packetpd_values.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/play_transfer_isaaclab3.py --device cuda:0 --seconds 0.1 --result-name newton_full_physics_check
 ```
 
 Reports/logs live under `artifacts/benchmark_3sim/`: `newton_inertial_support`,

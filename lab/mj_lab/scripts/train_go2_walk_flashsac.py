@@ -15,9 +15,9 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
-FLASH_SAC_DIR = REPO_ROOT / "mj_lab" / "flash_sac"
-for _p in (str(REPO_ROOT), str(FLASH_SAC_DIR), str(FLASH_SAC_DIR / "vendor")):
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
+FLASH_SAC_DIR = REPO_ROOT / "lab/mj_lab/flash_sac"
+for _p in (str(REPO_ROOT / "lab"), str(REPO_ROOT), str(FLASH_SAC_DIR), str(FLASH_SAC_DIR / "vendor")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -63,7 +63,7 @@ def export_flashsac_onnx(agent, n_obs: int, out_path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--save_dir", type=Path, default=REPO_ROOT / "mj_lab/logs/flashsac/go2_bipedal_walk")
+    parser.add_argument("--save_dir", type=Path, default=REPO_ROOT / "lab/mj_lab/logs/flashsac/go2_bipedal_walk")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--num_envs", type=int, default=1024)
     parser.add_argument("--steps", type=int, default=50000, help="Vector steps (1024 x 50000 = 51.2M frames, matching SAC++)")

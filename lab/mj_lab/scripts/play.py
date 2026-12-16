@@ -10,7 +10,8 @@ import pickle
 import sys
 
 os.environ.setdefault("MUJOCO_GL", "egl")
-sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))))
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "assets").is_dir() and (p / "lab/mj_lab").is_dir())
+sys.path[:0] = [str(REPO_ROOT / "lab"), str(REPO_ROOT)]
 
 from mj_lab.flash_sac import TitaFlashSACEnv, runtime
 from mj_lab.robots.tita.common.robot_cfg import REPO_ROOT

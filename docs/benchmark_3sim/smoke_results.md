@@ -57,15 +57,15 @@ it does not establish matching contact behavior or policy-ready dynamics.
 ## Reproduce from the cory worktree
 
 ```bash
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/prepare_usd.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/check_newton_import.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/smoke_kamino.py --fixed-base
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/smoke_kamino.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/prepare_usd.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/check_newton_import.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/smoke_kamino.py --fixed-base
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/smoke_kamino.py
 
 source /home/cocel/IsaacSim/setup_conda_env.sh
 export PYTHONPATH=/home/cocel/IsaacLab/source/isaaclab:$PYTHONPATH
-/home/cocel/anaconda3/envs/env_isaaclab/bin/python mj_lab/scripts/benchmark_3sim/smoke_physx.py --headless --fast-exit --fixed-base
-/home/cocel/anaconda3/envs/env_isaaclab/bin/python mj_lab/scripts/benchmark_3sim/smoke_physx.py --headless --fast-exit
+/home/cocel/anaconda3/envs/env_isaaclab/bin/python lab/mj_lab/scripts/benchmark_3sim/smoke_physx.py --headless --fast-exit --fixed-base
+/home/cocel/anaconda3/envs/env_isaaclab/bin/python lab/mj_lab/scripts/benchmark_3sim/smoke_physx.py --headless --fast-exit
 ```
 
 CSV trajectories, JSON summaries and logs are in `artifacts/benchmark_3sim/`.

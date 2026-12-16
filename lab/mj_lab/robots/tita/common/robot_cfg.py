@@ -6,7 +6,7 @@ import mujoco
 from mjlab.actuator import IdealPdActuatorCfg
 from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 
-REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
 ROBOT_XML = REPO_ROOT / "assets/tita/mujoco_corrected/robot.xml"
 JOINTS = tuple(f"joint_{side}_leg_{i}" for side in ("left", "right") for i in range(1, 5))
 OBS_JOINTS = tuple(f"joint_{side}_leg_{i}" for i in range(1, 5) for side in ("left", "right"))

@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 TRAINING_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(TRAINING_ROOT))
+sys.path.insert(0, str(TRAINING_ROOT / "lab"))
 from mj_lab.deployment_paths import sdk_root
 RUNTIME = sdk_root()
 OUT = ROOT / "artifacts/benchmark_3sim/identified_search"
@@ -50,9 +50,9 @@ def export():
 
     groups = {
         "mjlab_s1": Path(os.environ.get("WHEELED_BIPEDAL_TRAINING_ROOT", ROOT))
-        / "mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s1__42",
+        / "lab/mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s1__42",
         "mjlab_s2": Path(os.environ.get("WHEELED_BIPEDAL_TRAINING_ROOT", ROOT))
-        / "mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42",
+        / "lab/mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42",
         **{b: checkpoint_directory(b) for b in ("newton", "physx")},
     }
     candidates = []

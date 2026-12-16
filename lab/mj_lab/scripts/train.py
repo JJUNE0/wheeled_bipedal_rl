@@ -111,7 +111,7 @@ def main():
     run_id = now.strftime("tita_mjlab_%H%M%S_%f")
     evidence = REPO_ROOT / "docs/exp" / now.strftime("%Y-%m-%d")
     evidence.mkdir(parents=True, exist_ok=True)
-    output = REPO_ROOT / "mj_lab/logs/flash_sac" / run_id
+    output = REPO_ROOT / "lab/mj_lab/logs/flash_sac" / run_id
     output.mkdir(parents=True)
     runtime.write_json(evidence / f"{run_id}_args.json", {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()})
     mix_cfgs = {}

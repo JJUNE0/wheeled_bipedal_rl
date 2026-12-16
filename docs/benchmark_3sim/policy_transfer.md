@@ -102,20 +102,20 @@ drift covers the full ten seconds. Do not treat those windows as identical.
 ## Reproduce from cory
 
 ```bash
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/prepare_usd.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/prepare_policy_pose.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/prepare_usd.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/prepare_policy_pose.py
 
 source /home/cocel/IsaacSim/setup_conda_env.sh
 export PYTHONPATH=/home/cocel/IsaacLab/source/isaaclab:$PYTHONPATH
-/home/cocel/anaconda3/envs/env_isaaclab/bin/python mj_lab/scripts/benchmark_3sim/play_transfer_physx.py --headless --fast-exit
+/home/cocel/anaconda3/envs/env_isaaclab/bin/python lab/mj_lab/scripts/benchmark_3sim/play_transfer_physx.py --headless --fast-exit
 ```
 
 In a fresh shell (without Isaac Sim 4.5 library paths):
 
 ```bash
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/play_transfer_isaaclab3.py --device cuda:0
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/play_transfer_kamino.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/plot_transfer.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/play_transfer_isaaclab3.py --device cuda:0
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/play_transfer_kamino.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/plot_transfer.py
 ```
 
 IsaacLab3's launcher has no `--headless` flag in this installed version;

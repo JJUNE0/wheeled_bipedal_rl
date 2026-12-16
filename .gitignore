@@ -5,7 +5,7 @@ __pycache__/
 build/
 dist/
 logs/
-mj_lab/logs/
+lab/mj_lab/logs/
 wandb/
 docs/exp/
 sim2sim/.ros2/

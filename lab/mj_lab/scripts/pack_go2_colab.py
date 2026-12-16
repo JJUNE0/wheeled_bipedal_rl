@@ -14,7 +14,7 @@ import argparse
 from pathlib import Path
 import zipfile
 
-REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and (p / 'lab/mj_lab').is_dir())
 
 STANDALONE_PYPROJECT = """\
 [build-system]
@@ -79,21 +79,21 @@ def build_bundle(out_zip: Path) -> Path:
     out_zip.parent.mkdir(parents=True, exist_ok=True)
 
     explicit_files = [
-        REPO_ROOT / "mj_lab/__init__.py",
-        REPO_ROOT / "mj_lab/robots/__init__.py",
-        REPO_ROOT / "mj_lab/scripts/__init__.py",
-        REPO_ROOT / "mj_lab/scripts/train_go2_sacpp.py",
-        REPO_ROOT / "mj_lab/scripts/train_go2_walk_sacpp.py",
-        REPO_ROOT / "mj_lab/scripts/train_go2_walk_flashsac.py",
-        REPO_ROOT / "mj_lab/scripts/train_go2_walk_ppo.py",
-        REPO_ROOT / "mj_lab/scripts/play_sacpp.py",
-        REPO_ROOT / "mj_lab/scripts/pack_go2_colab.py",
+        REPO_ROOT / "lab/mj_lab/__init__.py",
+        REPO_ROOT / "lab/mj_lab/robots/__init__.py",
+        REPO_ROOT / "lab/mj_lab/scripts/__init__.py",
+        REPO_ROOT / "lab/mj_lab/scripts/train_go2_sacpp.py",
+        REPO_ROOT / "lab/mj_lab/scripts/train_go2_walk_sacpp.py",
+        REPO_ROOT / "lab/mj_lab/scripts/train_go2_walk_flashsac.py",
+        REPO_ROOT / "lab/mj_lab/scripts/train_go2_walk_ppo.py",
+        REPO_ROOT / "lab/mj_lab/scripts/play_sacpp.py",
+        REPO_ROOT / "lab/mj_lab/scripts/pack_go2_colab.py",
     ]
     trees = [
         REPO_ROOT / "assets/unitree_go2",
-        REPO_ROOT / "mj_lab/robots/go2",
-        REPO_ROOT / "mj_lab/sacpp",
-        REPO_ROOT / "mj_lab/flash_sac",
+        REPO_ROOT / "lab/mj_lab/robots/go2",
+        REPO_ROOT / "lab/common/sacpp",
+        REPO_ROOT / "lab/mj_lab/flash_sac",
     ]
 
     added: set[str] = set()
@@ -117,8 +117,8 @@ def build_bundle(out_zip: Path) -> Path:
                     zf.write(f, arc)
                     added.add(arc)
 
-        zf.writestr("mj_lab/pyproject.toml", STANDALONE_PYPROJECT)
-        added.add("mj_lab/pyproject.toml")
+        zf.writestr("lab/mj_lab/pyproject.toml", STANDALONE_PYPROJECT)
+        added.add("lab/mj_lab/pyproject.toml")
 
     size_mb = out_zip.stat().st_size / (1024 * 1024)
     print(f"[PACK] Wrote {out_zip} ({len(added)} files, {size_mb:.2f} MB)")

@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(ROOT), str(ROOT / "lab/common"), str(ROOT / "lab/common/sacpp")]
+sys.path[:0] = [str(ROOT / "lab"), str(ROOT), str(ROOT / "lab/common"), str(ROOT / "lab/common/sacpp")]
 
 import torch
 from flamingo_common.experiment import latest_checkpoint

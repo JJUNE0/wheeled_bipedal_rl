@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
-for p in (ROOT, ROOT / "lab/common", ROOT / "lab/common/sacpp"):
+for p in (ROOT / "lab", ROOT, ROOT / "lab/common", ROOT / "lab/common/sacpp"):
     sys.path.insert(0, str(p))
 if not (
     ROOT / "assets/flamingo_light_v01_2_2/assets/mesh/left_shoulder_link_visual.STL"

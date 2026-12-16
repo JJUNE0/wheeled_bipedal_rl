@@ -1,6 +1,6 @@
 {
-  "source_checkpoint": "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42_20000.pt",
-  "source_sacppmh": "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/mj_lab/logs/sacpp/bench_v73_flat_s2_42/checkpoint_final.pt",
+  "source_checkpoint": "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/lab/mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42_20000.pt",
+  "source_sacppmh": "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/lab/mj_lab/logs/sacpp/bench_v73_flat_s2_42/checkpoint_final.pt",
   "args": {
     "seed": 42,
     "torch_deterministic": true,

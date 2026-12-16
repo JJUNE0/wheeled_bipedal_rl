@@ -5,8 +5,8 @@ override layer. The source archive is never edited. XML-to-USD conversion is
 not required for this path.
 
 ```bash
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/prepare_usd.py
-/home/cocel/IsaacLab3/.venv/bin/python mj_lab/scripts/benchmark_3sim/check_newton_import.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/prepare_usd.py
+/home/cocel/IsaacLab3/.venv/bin/python lab/mj_lab/scripts/benchmark_3sim/check_newton_import.py
 ```
 
 Outputs (ignored by Git):

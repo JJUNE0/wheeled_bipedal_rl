@@ -21,12 +21,13 @@ lab/
 conflicts with the separately installed `lab.cocelo` package. Likewise the
 `isaaclab/` directory does not replace the installed IsaacLab Python package.
 
-Compatibility links preserve existing commands and checkpoint module names:
-
-- repository `mj_lab -> lab/mj_lab`
-- `lab/mj_lab/sacpp -> ../common/sacpp`
-- `lab/mj_lab/scripts/benchmark_3sim -> ../../common/benchmark_3sim`
-- old shared diagnostic filenames link to their backend-specific scripts.
+The mjlab source directory is `lab/mj_lab/`; no root compatibility link is used.
+The Python package name stays `mj_lab` so saved checkpoints can still resolve
+module names. For module commands, install `pip install -e lab/mj_lab` or set
+`PYTHONPATH="$PWD/lab"`. The common launcher and SAC++ training/playback
+entry points add this package parent themselves. SAC++ is loaded from `lab/common/sacpp/`.
+The internal `lab/mj_lab/sacpp` and benchmark helper links remain for persisted
+module names and earlier helper imports.
 
 Existing stair/Go2/TITA tasks retain their interfaces. The new common task is
 named `{mjlab,newton,physx}:flamingo_chn4_flat` and trains from scratch.

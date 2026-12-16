@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(ROOT), str(ROOT / "lab/common"), str(ROOT / "lab/common/sacpp")]
+sys.path[:0] = [str(ROOT / "lab"), str(ROOT), str(ROOT / "lab/common"), str(ROOT / "lab/common/sacpp")]
 
 import imageio.v2 as imageio
 import numpy as np
