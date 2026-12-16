@@ -203,6 +203,16 @@ class FlamingoBenchmarkArgs(BaseArgs):
     domain_randomization: bool = True
     episode_seconds: float = 18.
     initial_eval: bool = True
+    delay_min_lag: int = 0
+    delay_max_lag: int = 3
+    zero_command_oscillation_weight: float | None = None
+    zero_command_position_drift_weight: float | None = None
+    action_rate_l2_weight: float | None = None
+    termination_weight: float | None = None
+    resampling_min_s: float = 3.0
+    resampling_max_s: float = 5.0
+    com_range: float = 0.02
+    lock_position_anchor: bool = False
 
 
 @dataclass

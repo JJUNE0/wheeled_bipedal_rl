@@ -53,12 +53,64 @@ class BenchmarkCommandCfg(FlatBrakeVelocityCommandCfg):
         return BenchmarkCommand(self, env)
 
 
-def make_cfg(num_envs=256, domain_randomization=True):
+def zero_command_locked_position_drift(env) -> torch.Tensor:
+    """Position-hold reward whose anchor latches on first stop and never resets on |v|>0.10 jolts."""
+    from .common import mdp
+
+    v, d = mdp.velocity(env), mdp.data(env)
+    mdp.update_hold(env)
+    if not hasattr(v, "_locked_pos_anchor"):
+        v._locked_pos_anchor = d.root_link_pos_w[:, :2].clone()
+        v._locked_pos_set = torch.zeros(
+            env.num_envs, dtype=torch.bool, device=env.device
+        )
+    near_zero = (
+        v.command.abs() <= v.command.new_tensor([0.02, 0.02, 0.03])
+    ).all(dim=1)
+    fresh = env.episode_length_buf <= 1
+    v._locked_pos_set &= near_zero & ~fresh
+    linear, angular = v.cfg.wheel_error_velocity_thresholds or (0.10, 0.15)
+    settled = (
+        near_zero
+        & (d.root_link_lin_vel_b[:, :2].norm(dim=1) < linear)
+        & (d.root_link_ang_vel_b[:, 2].abs() < angular)
+    )
+    just_locked = settled & ~v._locked_pos_set
+    if just_locked.any():
+        v._locked_pos_anchor[just_locked] = d.root_link_pos_w[just_locked, :2]
+        v._locked_pos_set[just_locked] = True
+    dist = (d.root_link_pos_w[:, :2] - v._locked_pos_anchor).norm(dim=1)
+    return torch.exp(-8.0 * dist) * v._locked_pos_set.float()
+
+
+def make_cfg(
+    num_envs=256,
+    domain_randomization=True,
+    *,
+    delay_min_lag=0,
+    delay_max_lag=3,
+    zero_command_oscillation_weight=None,
+    zero_command_position_drift_weight=None,
+    action_rate_l2_weight=None,
+    termination_weight=None,
+    resampling_min_s=3.0,
+    resampling_max_s=5.0,
+    com_range=0.02,
+    lock_position_anchor=False,
+):
     cfg = FlamingoFlatEnvCfg(
         num_envs=num_envs, play=not domain_randomization, with_nose_pins=False
     )
-    _apply_chn4_sysid_common(cfg, play=not domain_randomization, is_stairs=False)
+    _apply_chn4_sysid_common(
+        cfg,
+        play=not domain_randomization,
+        is_stairs=False,
+        delay_min_lag=delay_min_lag,
+        delay_max_lag=delay_max_lag,
+    )
     cfg.events["randomize_motors"].func = randomize_benchmark_motors
+    if domain_randomization and com_range != 0.02:
+        cfg.events["add_base_com"].params["ranges"] = (-float(com_range), float(com_range))
     cfg.commands["base_velocity"] = BenchmarkCommandCfg(
         lin_vel_x=(-0.55, 0.60),
         lin_vel_y=(0.0, 0.0),
@@ -68,7 +120,7 @@ def make_cfg(num_envs=256, domain_randomization=True):
         low_speed_prob=0.28,
         ramp_rate=1.0,
         initial_phase_time=0.8,
-        resampling_time_range=(3.0, 5.0),
+        resampling_time_range=(float(resampling_min_s), float(resampling_max_s)),
         sensor_bias=domain_randomization,
     )
     cfg.events["reset_base"].params["velocity_range"] = {
@@ -87,5 +139,26 @@ def make_cfg(num_envs=256, domain_randomization=True):
         n: RewardTermCfg(func=t["func"], weight=t["weight"], params=t["params"])
         for n, t in REWARDS.items()
     }
+    if lock_position_anchor:
+        w = (
+            float(zero_command_position_drift_weight)
+            if zero_command_position_drift_weight is not None
+            else float(cfg.rewards["zero_command_position_drift"].weight)
+        )
+        cfg.rewards["zero_command_position_drift"] = RewardTermCfg(
+            func=zero_command_locked_position_drift, weight=w, params={}
+        )
+    elif zero_command_position_drift_weight is not None:
+        cfg.rewards["zero_command_position_drift"].weight = float(
+            zero_command_position_drift_weight
+        )
+    if zero_command_oscillation_weight is not None:
+        cfg.rewards["zero_command_oscillation"].weight = float(
+            zero_command_oscillation_weight
+        )
+    if action_rate_l2_weight is not None:
+        cfg.rewards["action_rate_l2"].weight = float(action_rate_l2_weight)
+    if termination_weight is not None:
+        cfg.rewards["termination"].weight = float(termination_weight)
     # Keep FlamingoFlatEnvCfg's original 75-dimensional Critic unchanged.
     return cfg

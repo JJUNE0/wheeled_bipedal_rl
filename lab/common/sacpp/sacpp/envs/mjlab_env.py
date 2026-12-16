@@ -587,7 +587,20 @@ def make_mjlab_env(args, device: str):
 
     if task == "flamingo_chn4_flat":
         from mj_lab.robots.flamingo_light.flat_chn4_cfg import make_cfg
-        cfg=make_cfg(args.num_envs,getattr(args,'domain_randomization',True))
+        cfg = make_cfg(
+            args.num_envs,
+            getattr(args, "domain_randomization", True),
+            delay_min_lag=int(getattr(args, "delay_min_lag", 0)),
+            delay_max_lag=int(getattr(args, "delay_max_lag", 3)),
+            zero_command_oscillation_weight=getattr(args, "zero_command_oscillation_weight", None),
+            zero_command_position_drift_weight=getattr(args, "zero_command_position_drift_weight", None),
+            action_rate_l2_weight=getattr(args, "action_rate_l2_weight", None),
+            termination_weight=getattr(args, "termination_weight", None),
+            resampling_min_s=float(getattr(args, "resampling_min_s", 3.0)),
+            resampling_max_s=float(getattr(args, "resampling_max_s", 5.0)),
+            com_range=float(getattr(args, "com_range", 0.02)),
+            lock_position_anchor=bool(getattr(args, "lock_position_anchor", False)),
+        )
         cfg.episode_length_s=getattr(args,'episode_seconds',18.)
         cfg.seed=args.seed
         return MjLabEnv(cfg,device,action_bounds)
