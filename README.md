@@ -57,5 +57,6 @@ standalone ONNX execution and sim2sim validation.
 
 The repositories are managed independently; no Git submodule is registered.
 Export selected policies/configurations to the SDK repository and maintain
-shared asset changes explicitly. The earlier `sdk` branch is retained as a
-migration backup; new deployment changes belong in `robot_sdk`.
+shared asset changes explicitly. New deployment changes belong in `robot_sdk`.
+This training repository keeps only the active `main` branch; retired branch
+history was preserved in an external Git bundle before cleanup.
