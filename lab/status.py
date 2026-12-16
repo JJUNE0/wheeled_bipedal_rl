@@ -32,6 +32,10 @@ def status():
             if (folder / "summary.json").exists()
             else {}
         )
+        if summary.get("status") == "complete":
+            # Kit may exit before tqdm flushes its last increment. The completed
+            # summary records the actual number of collected transitions.
+            vector_step = max(vector_step, int(summary.get("env_steps", 0)) // 4096)
         run_status = (
             json.loads((folder / "run_status.json").read_text())
             if (folder / "run_status.json").exists()
