@@ -11,7 +11,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-RUNTIME = Path('/home/cocel/Desktop/bjy/wheeled_bipedal_rl')
+TRAINING_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(TRAINING_ROOT))
+from mj_lab.deployment_paths import sdk_root
+RUNTIME = sdk_root()
 CONFIG = RUNTIME/'sim2real/flamingo_light/configs/flat_s2_20k.yaml'
 SDK_PYTHON = '/home/cocel/anaconda3/envs/sdk/bin/python'
 

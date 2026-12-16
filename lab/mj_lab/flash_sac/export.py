@@ -53,7 +53,8 @@ def main():
     parser.add_argument('--validation_python', type=Path, default=Path.home() / 'venvs/cosim_ros2_jazzy/bin/python')
     args = parser.parse_args()
     import sys
-    sys.path.insert(0, str(REPO_ROOT / 'sim2sim/sim2sim_ros2_jazzy'))
+    from mj_lab.deployment_paths import require_sdk
+    sys.path.insert(0, str(require_sdk() / 'sim2sim/sim2sim_ros2_jazzy'))
     from sim2sim_ros2_jazzy.checkpoint import prepare_checkpoint
     from sim2sim_ros2_jazzy.cli import record
     config = prepare_checkpoint(args.checkpoint, args.validation_python)

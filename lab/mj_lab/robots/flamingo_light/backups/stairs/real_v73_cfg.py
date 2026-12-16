@@ -10,7 +10,7 @@ from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.envs.mdp.actions.actions import JointPositionAction
 from mjlab.managers import RewardTermCfg
 
-from sim2real.ws_jy_v72b.shoulder_guard import brake_shoulder_target
+from mj_lab.shoulder_guard import brake_shoulder_target
 
 from ...common import mdp
 from ...common.robot_cfg import CASTERS, SHOULDER_JOINTS, WHEEL_RADIUS, make_spec_fn

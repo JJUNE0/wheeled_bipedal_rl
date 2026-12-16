@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "lab/common")]
 os.environ.setdefault(
     "FLAMINGO_ASSET_DIR",
-    "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/assets/flamingo_light_v01_2_2",
+    str(ROOT / "assets/flamingo_light_v01_2_2"),
 )
 
 import torch

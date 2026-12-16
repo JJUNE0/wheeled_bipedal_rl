@@ -125,10 +125,21 @@ a failing exit code. No system-wide Isaac Sim process is stopped.
 
 ## Preparation and checks
 
-The worktree lacks some untracked STL meshes. The mjlab launcher uses the
-installed source asset directory through `FLAMINGO_ASSET_DIR` if needed. Its
-v73 XML SHA256 was checked equal to the worktree's XML. The original checkout
-is read-only throughout this work.
+Required XML/STL assets are tracked under `assets/`; no SDK checkout is needed
+for training. TITA assets now live under `assets/tita/`.
+
+Deployment code lives on branch `sdk`. Cross-simulator policy transfer,
+PacketPd reference comparison, and legacy policy export tools use that checkout:
+
+```bash
+git worktree add ../wheeled_bipedal_sdk sdk
+export WHEELED_BIPEDAL_SDK_ROOT=../wheeled_bipedal_sdk
+```
+
+A registered `sdk` worktree is detected automatically; the environment variable
+also supports an independent clone. `select_identified.py` reads training
+checkpoints locally; set `WHEELED_BIPEDAL_TRAINING_ROOT` if the original mjlab
+logs are in another training checkout.
 
 ```bash
 /home/cocel/IsaacLab3/.venv/bin/python lab/common/benchmark_3sim/prepare_usd.py

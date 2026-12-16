@@ -69,10 +69,7 @@ from mjlab.utils.lab_api.math import euler_xyz_from_quat, wrap_to_pi
 from mjlab.utils.noise import UniformNoiseCfg
 from mjlab.viewer.viewer_config import ViewerConfig
 
-try:
-    from sdk.flamingo_light.f4_light_sdk.extensions.shoulder_guard import brake_shoulder_target
-except ModuleNotFoundError:
-    from sim2real.ws_jy_v73.shoulder_guard import brake_shoulder_target
+from mj_lab.shoulder_guard import brake_shoulder_target
 
 from ..common import mdp
 from ..common.robot_cfg import (

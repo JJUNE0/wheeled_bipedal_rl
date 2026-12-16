@@ -20,7 +20,9 @@ import numpy as np
 import onnxruntime as ort
 
 REPO = next(p for p in Path(__file__).resolve().parents if (p / 'assets').is_dir() and ((p / 'lab').is_dir() or (p / 'mj_lab').is_dir()))
-SIM2SIM_PKG = REPO / 'sim2sim/sim2sim_ros2_jazzy'
+from mj_lab.deployment_paths import require_sdk
+SDK_ROOT = require_sdk()
+SIM2SIM_PKG = SDK_ROOT / 'sim2sim/sim2sim_ros2_jazzy'
 if str(SIM2SIM_PKG) not in sys.path:
     sys.path.insert(0, str(SIM2SIM_PKG))
 
@@ -33,7 +35,7 @@ from sim2sim_ros2_jazzy.go2_adapter import (
     sha256,
 )
 
-CHECKPOINTS = REPO / 'sim2sim/checkpoints/go2_walk'
+CHECKPOINTS = SDK_ROOT / 'sim2sim/checkpoints/go2_walk'
 SACPP_EXPORT = CHECKPOINTS / 'sacpp_v2_l4/sim2sim/sacpp_v2_final'
 STAND_START_S = 0.6
 MEASURE_START_S = 4.5

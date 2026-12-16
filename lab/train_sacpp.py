@@ -11,7 +11,7 @@ if not (
 ).is_file():
     os.environ.setdefault(
         "FLAMINGO_ASSET_DIR",
-        "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/assets/flamingo_light_v01_2_2",
+        str(ROOT / "assets/flamingo_light_v01_2_2"),
     )
 for folder in (ROOT, ROOT / "lab/common", ROOT / "lab/common/sacpp"):
     sys.path.insert(0, str(folder))

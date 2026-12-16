@@ -15,7 +15,7 @@ if not (
 ).exists():
     os.environ.setdefault(
         "FLAMINGO_ASSET_DIR",
-        "/home/cocel/Desktop/bjy/wheeled_bipedal_rl/assets/flamingo_light_v01_2_2",
+        str(ROOT / "assets/flamingo_light_v01_2_2"),
     )
 import torch
 

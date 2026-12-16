@@ -5,12 +5,16 @@ import copy
 import hashlib
 import json
 import math
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-RUNTIME = Path("/home/cocel/Desktop/bjy/wheeled_bipedal_rl")
+TRAINING_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(TRAINING_ROOT))
+from mj_lab.deployment_paths import sdk_root
+RUNTIME = sdk_root()
 OUT = ROOT / "artifacts/benchmark_3sim/identified_search"
 sys.path[:0] = [str(ROOT / "lab/common"), str(ROOT / "lab/common/sacpp"), str(RUNTIME)]
 
@@ -45,9 +49,9 @@ def export():
     )
 
     groups = {
-        "mjlab_s1": RUNTIME
+        "mjlab_s1": Path(os.environ.get("WHEELED_BIPEDAL_TRAINING_ROOT", ROOT))
         / "mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s1__42",
-        "mjlab_s2": RUNTIME
+        "mjlab_s2": Path(os.environ.get("WHEELED_BIPEDAL_TRAINING_ROOT", ROOT))
         / "mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42",
         **{b: checkpoint_directory(b) for b in ("newton", "physx")},
     }

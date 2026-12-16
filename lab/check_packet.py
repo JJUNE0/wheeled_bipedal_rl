@@ -10,7 +10,8 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "lab/common"))
+sys.path[:0] = [str(ROOT), str(ROOT / "lab/common")]
+from mj_lab.deployment_paths import sdk_root
 from flamingo_common.control import PacketPD
 
 
@@ -75,6 +76,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--runtime-root",
         type=Path,
-        default=Path("/home/cocel/Desktop/bjy/wheeled_bipedal_rl"),
+        default=sdk_root(),
     )
     main(parser.parse_args().runtime_root)
