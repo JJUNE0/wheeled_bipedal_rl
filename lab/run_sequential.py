@@ -6,14 +6,18 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = ROOT / "lab/configs/mjlab_flat_s2_training.json"
-PYTHONS = {
-    "newton": "/home/cocel/IsaacLab3/.venv/bin/python",
-    "physx": "/home/cocel/anaconda3/envs/env_isaaclab/bin/python",
-}
+sys.path.insert(0, str(ROOT / "lab/common"))
+from flamingo_common.experiment import (
+    EXPERIMENT_NAME,
+    LOGS,
+    PYTHONS,
+    load_profile,
+    run_directory,
+)
 
 
 def command(backend, profile):
@@ -22,7 +26,7 @@ def command(backend, profile):
         **profile["args"],
         **{"sacppmh_" + k: v for k, v in profile["sacppmh"].items()},
         **profile["execution_overrides"],
-        "exp_name": "flat_s2_matched_critic75_v2",
+        "exp_name": EXPERIMENT_NAME,
     }
     for name, value in values.items():
         if isinstance(value, bool):
@@ -47,17 +51,17 @@ def main():
     )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    profile = json.loads(PROFILE.read_text())
+    profile = load_profile()
     if args.dry_run:
         for backend in args.backends:
             print(shlex.join(command(backend, profile)))
         return
-    logs = ROOT / "lab/logs"
+    logs = LOGS
     logs.mkdir(exist_ok=True)
     with (logs / "sequential.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for backend in args.backends:
-            folder = logs / f"train_{backend}_seed42"
+            folder = run_directory(backend, profile["args"]["seed"])
             state = folder / "run_status.json"
             if json.loads(state.read_text())["status"] != "queued":
                 raise RuntimeError(

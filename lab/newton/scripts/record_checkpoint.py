@@ -15,10 +15,10 @@ sys.path[:0] = [str(ROOT), str(ROOT / "lab/common"), str(ROOT / "lab/common/sacp
 import imageio.v2 as imageio
 import numpy as np
 import torch
+from flamingo_common.experiment import latest_checkpoint
 from flamingo_common.vector_env import FlamingoVectorEnv
 from PIL import Image, ImageDraw, ImageFont
-from sacpp.networks.actors import ReportActor
-from sacpp.utils.normalization import EmpiricalNormalization
+from sacpp.utils.deployment import load_policy
 
 
 def target(t):
@@ -38,21 +38,13 @@ def run(args):
         )
     checkpoint = args.checkpoint
     if checkpoint is None:
-        folder = (
-            ROOT
-            / "lab/logs/sacpp/newton_flamingo_chn4_flat__flat_s2_matched_critic75_v2__42"
-        )
-        checkpoint = max(folder.glob("*.pt"), key=lambda p: p.stat().st_mtime)
-    state = torch.load(checkpoint, map_location="cpu", weights_only=False)
+        checkpoint = latest_checkpoint("newton")
+    policy, state = load_policy(
+        checkpoint, torch.device("cuda:0"), checkpoint_device="cpu"
+    )
     step = int(state["global_step"])
     out = args.out or ROOT / f"artifacts/benchmark_3sim/newton_step{step}_driving"
     out.parent.mkdir(parents=True, exist_ok=True)
-    actor = ReportActor(69, 4, dims=(512, 256, 128), device="cuda:0")
-    actor.load_state_dict(state["actor_state_dict"])
-    actor.eval()
-    normalizer = EmpiricalNormalization(shape=69, device="cuda:0")
-    normalizer.load_state_dict(state["obs_normalizer_state"])
-    normalizer.eval()
     cfg = SimpleNamespace(
         env_name="newton:flamingo_chn4_flat",
         num_envs=1,
@@ -88,7 +80,7 @@ def run(args):
                 phase, vx, wz = target(t)
                 env.command.target[:] = torch.tensor([vx, 0, wz], device=env.device)
                 with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-                    action = actor(normalizer(obs, update=False))
+                    action = policy(obs)
                 before = (
                     env.physics.data("root_link_pos_w")[0].detach().cpu().numpy().copy()
                 )

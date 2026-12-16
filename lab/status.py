@@ -4,15 +4,22 @@ import argparse
 import csv
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "lab/common"))
+
+
+from flamingo_common.experiment import checkpoint_directory, load_profile, run_directory
 
 
 def status():
+    args = load_profile()["args"]
+    num_envs, total_steps = args["num_envs"], args["total_timesteps"]
     rows = []
     for backend in ("mjlab", "newton", "physx"):
-        folder = ROOT / "lab/logs" / f"train_{backend}_seed42"
+        folder = run_directory(backend, args["seed"])
         pid = int((folder / "pid").read_text()) if (folder / "pid").exists() else None
         active = (
             pid is not None
@@ -21,7 +28,7 @@ def status():
         )
         path = folder / "train.log"
         text = path.read_text(errors="replace") if path.exists() else ""
-        steps = re.findall(r"(\d+)/30000", text)
+        steps = re.findall(rf"(\d+)/{total_steps}", text)
         vector_step = int(steps[-1]) if steps else 0
         metrics = []
         if (folder / "metrics.csv").exists():
@@ -35,17 +42,13 @@ def status():
         if summary.get("status") == "complete":
             # Kit may exit before tqdm flushes its last increment. The completed
             # summary records the actual number of collected transitions.
-            vector_step = max(vector_step, int(summary.get("env_steps", 0)) // 4096)
+            vector_step = max(vector_step, int(summary.get("env_steps", 0)) // num_envs)
         run_status = (
             json.loads((folder / "run_status.json").read_text())
             if (folder / "run_status.json").exists()
             else {}
         )
-        checkpoints = (
-            ROOT
-            / "lab/logs/sacpp"
-            / f"{backend}_flamingo_chn4_flat__flat_s2_matched_critic75_v2__42"
-        )
+        checkpoints = checkpoint_directory(backend, args["seed"])
         files = list(checkpoints.glob("*.pt")) if checkpoints.exists() else []
         latest = max(files, key=lambda p: p.stat().st_mtime) if files else None
         rows.append(
@@ -56,8 +59,8 @@ def status():
                 else run_status.get("status", summary.get("status", "not_running")),
                 "pid": pid,
                 "vector_steps": vector_step,
-                "frames": vector_step * 4096,
-                "target_frames": 122880000,
+                "frames": vector_step * num_envs,
+                "target_frames": total_steps * num_envs,
                 "latest_checkpoint": str(latest) if latest else None,
                 "latest_metric": metrics[-1] if metrics else None,
                 "log": str(path),

@@ -15,9 +15,9 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "lab/common"), str(ROOT / "lab/common/sacpp")]
 
 import torch
+from flamingo_common.experiment import latest_checkpoint
 from flamingo_common.vector_env import FlamingoVectorEnv
-from sacpp.networks.actors import ReportActor
-from sacpp.utils.normalization import EmpiricalNormalization
+from sacpp.utils.deployment import load_policy
 
 
 def run(args):
@@ -31,16 +31,10 @@ def run(args):
         action_bounds=1.0,
     )
     env = FlamingoVectorEnv(cfg)
-    folder = (
-        ROOT
-        / "lab/logs/sacpp/newton_flamingo_chn4_flat__flat_s2_matched_critic75_v2__42"
+    checkpoint = latest_checkpoint("newton")
+    policy, _saved = load_policy(
+        checkpoint, torch.device("cuda:0"), checkpoint_device="cpu"
     )
-    checkpoint = max(folder.glob("*.pt"), key=lambda p: p.stat().st_mtime)
-    saved = torch.load(checkpoint, weights_only=False, map_location="cpu")
-    actor = ReportActor(69, 4, dims=(512, 256, 128), device="cuda:0").eval()
-    actor.load_state_dict(saved["actor_state_dict"])
-    normalizer = EmpiricalNormalization(shape=69, device="cuda:0").eval()
-    normalizer.load_state_dict(saved["obs_normalizer_state"])
     durations = defaultdict(float)
     counts = defaultdict(int)
     active = False
@@ -90,7 +84,7 @@ def run(args):
             start = time.perf_counter()
             for _ in range(steps):
                 with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-                    action = actor(normalizer(obs, update=False))
+                    action = policy(obs)
                 obs, _, _, _ = env.step(action.float())
             torch.cuda.synchronize()
             elapsed = time.perf_counter() - start

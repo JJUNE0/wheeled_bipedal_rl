@@ -3,8 +3,8 @@
 ```text
 lab/
   common/
-    sacpp/                  # one SAC++ learner implementation
-    flamingo_common/        # task spec, reward kernels, batched PacketPd, physics adapters
+    sacpp/                  # learner + shared checkpoint/ONNX deployment helpers
+    flamingo_common/        # task, controller, physics adapters, experiment paths
     benchmark_3sim/         # shared asset preparation and evaluation helpers
   mj_lab/                   # original mjlab code, plus the common CHN4 flat task
   newton/scripts/           # Newton/Kamino diagnostics and policy transfer
@@ -31,12 +31,15 @@ Compatibility links preserve existing commands and checkpoint module names:
 Existing stair/Go2/TITA tasks retain their interfaces. The new common task is
 named `{mjlab,newton,physx}:flamingo_chn4_flat` and trains from scratch.
 
-## Current run: Newton first, reuse completed mjlab
+## Completed runs and selected deployment policy
 
-The completed mjlab policy `flat_s2_20000.onnx` is reused. No mjlab retraining
-is running. Newton runs alone on the GPU; PhysX waits for Newton to finish
-successfully. The earlier concurrent 256-env jobs were stopped and preserved
-under `lab/logs/concurrent_preflight_*`; their timings are excluded.
+Newton/Kamino and PhysX finished sequentially at 30,000 vector steps each.
+Their final checkpoints remain in `logs/sacpp/`; no training is running.
+The existing mjlab policy is reused. The identified sim2sim search selected
+`flat_s2_20000.onnx` as the best balanced policy among the tested candidates.
+See [selection results](../docs/benchmark_3sim/identified_checkpoint_selection.md)
+and [Newton performance diagnosis](../docs/benchmark_3sim/newton_performance.md).
+Earlier concurrent 256-env runs are preserved under `logs/concurrent_preflight_*`.
 
 `configs/mjlab_flat_s2_training.json` records the actual saved mjlab training
 arguments from its 20,000-step checkpoint and SAC++ settings from the same
@@ -55,7 +58,8 @@ use host-mapped RAM to leave GPU memory for Newton (same capacity/sampling).
 Actor 69 and Critic 75 now retain the original mjlab field order, scales,
 clipping, and transformations. The old mjlab physical settings predate the
 CHN4 settings used here, so this still does not establish exact physics parity.
-This is a first seed, and convergence has yet to be evaluated.
+This is one seed. Source-simulator evaluations and identified sim2sim results
+are recorded separately; the three-engine transfer matrix remains future work.
 
 The three task adapters share:
 
@@ -97,7 +101,8 @@ From the repository/worktree root:
 # inspect exact launch commands without starting anything
 python3 lab/run_sequential.py --dry-run
 
-# launch queued Newton then PhysX (already launched; do not run a second copy)
+# launch Newton then PhysX only when their run_status files say queued
+# completed runs are protected against accidental overwrite
 python3 -u lab/run_sequential.py
 
 # no simulator/GPU allocation
@@ -107,7 +112,7 @@ python3 lab/status.py
 The runner holds a file lock, accepts only queued jobs, launches one process
 at a time, and advances only after exit code 0, a complete summary, and a final
 checkpoint. It halts on failure. PhysX environment setup is confined to its
-child process. Current queue log: `lab/logs/sequential.log`.
+child process. Completed queue log: `lab/logs/sequential_critic75.log`.
 
 Each job writes `launch.json` with the full profile/command and
 `BENCH_OUT=lab/logs/train_{backend}_seed42`. Checkpoints are in
@@ -177,3 +182,32 @@ zero force threshold and reset with the environment; mjlab uses its original
 contact-match presence counter. Contact generation remains engine dependent.
 The obsolete 27-Critic run is preserved under `obsolete_critic27_*`; its weights
 are not loaded into the 75-Critic learner.
+
+## Shared code ownership
+
+- `common/flamingo_common/experiment.py` owns the profile location, experiment
+  name, Python executables, run directories and checkpoint directories. It uses
+  only the Python standard library, so monitoring does not load Torch/simulators.
+- `common/sacpp/sacpp/utils/deployment.py` loads the saved observation normalizer
+  and deterministic actor, infers network dimensions, and exports ONNX.
+  mjlab playback, Newton recording/profiling and identified checkpoint selection
+  use this shared implementation. Existing `play_sacpp` imports/commands remain
+  supported.
+- Simulator state/physics code remains in `flamingo_common/drivers.py` and
+  `vector_env.py`; task definitions remain in `spec.py`, `critic.py` and
+  `kernels.py`. The cleanup does not change their computations.
+
+Useful entry points:
+
+| Task | Command/script |
+|---|---|
+| Monitor completed/current runs | `python3 lab/status.py` |
+| Review sequential launch commands | `python3 lab/run_sequential.py --dry-run` |
+| Start one backend | `lab/train_sacpp.py --backend mjlab/newton/physx` with its matching Python |
+| Record native Newton checkpoint | Newton Python + `lab/newton/scripts/record_checkpoint.py` |
+| Profile Newton rollout | Newton Python + `lab/newton/scripts/profile_env.py` |
+| Export/evaluate identified candidates | `lab/common/benchmark_3sim/select_identified.py` |
+
+Generated videos, exported policies and evaluation tables stay under
+`artifacts/benchmark_3sim/`. Training logs/checkpoints stay under `lab/logs/`.
+Both directories are Git ignored and are preserved during code cleanup.

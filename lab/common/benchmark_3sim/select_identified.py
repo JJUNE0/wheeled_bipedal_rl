@@ -12,7 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 RUNTIME = Path("/home/cocel/Desktop/bjy/wheeled_bipedal_rl")
 OUT = ROOT / "artifacts/benchmark_3sim/identified_search"
-sys.path[:0] = [str(ROOT / "lab/common/sacpp"), str(RUNTIME)]
+sys.path[:0] = [str(ROOT / "lab/common"), str(ROOT / "lab/common/sacpp"), str(RUNTIME)]
+
+from flamingo_common.experiment import checkpoint_directory
 
 SCENARIOS = [
     ("stand", 0.0, 0.0),
@@ -35,49 +37,26 @@ def export():
     import onnxruntime as ort
     import torch
     import yaml
-    from sacpp.networks.actors import ReportActor
+    from sacpp.utils.deployment import load_policy
 
     torch.set_num_threads(1)
     template = yaml.safe_load(
         (RUNTIME / "sim2real/flamingo_light/configs/flat_s2_20k.yaml").read_text()
     )
 
-    class Fused(torch.nn.Module):
-        def __init__(self, saved):
-            super().__init__()
-            weights = saved["actor_state_dict"]
-            keys = sorted(
-                (k for k in weights if k.startswith("net.") and k.endswith(".weight")),
-                key=lambda k: int(k.split(".")[1]),
-            )
-            self.actor = ReportActor(
-                69, 4, dims=tuple(weights[k].shape[0] for k in keys)
-            )
-            self.actor.load_state_dict(weights)
-            self.register_buffer("mean", saved["obs_normalizer_state"]["_mean"])
-            self.register_buffer("std", saved["obs_normalizer_state"]["_std"])
-
-        def forward(self, x):
-            return self.actor((x - self.mean) / (self.std + 0.01))
-
     groups = {
         "mjlab_s1": RUNTIME
         / "mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s1__42",
         "mjlab_s2": RUNTIME
         / "mj_lab/logs/sacpp/mjlab_flamingo_v73_flat__flamingo_v73_flat_s2__42",
-        **{
-            b: ROOT
-            / f"lab/logs/sacpp/{b}_flamingo_chn4_flat__flat_s2_matched_critic75_v2__42"
-            for b in ("newton", "physx")
-        },
+        **{b: checkpoint_directory(b) for b in ("newton", "physx")},
     }
     candidates = []
     for family, folder in groups.items():
         for checkpoint in sorted(folder.glob("*.pt")):
-            saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
+            model, saved = load_policy(checkpoint, torch.device("cpu"))
             step = int(saved["global_step"])
             ident = f"{family}_{step}"
-            model = Fused(saved).eval()
             onnx = OUT / (ident + ".onnx")
             torch.onnx.export(
                 model,
