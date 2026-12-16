@@ -1,7 +1,7 @@
 # Wheeled Bipedal RL — training
 
 `main` manages training code and robot assets. Deployment code is maintained
-separately on branch [`sdk`](https://github.com/JJUNE0/wheeled_bipedal_rl/tree/sdk).
+in the independent [`robot_sdk`](https://github.com/JJUNE0/robot_sdk) repository.
 
 ```text
 lab/
@@ -22,7 +22,7 @@ Install it with `pip install -e lab/mj_lab`, or use `PYTHONPATH="$PWD/lab"`
 for module commands from a source checkout. `lab` is not a Python package.
 
 The selected flat policy is `flat_s2_20000.onnx`; its deployment configuration
-and ONNX are versioned on `sdk`.
+and ONNX are versioned in `robot_sdk`.
 
 ## Training environment
 
@@ -43,18 +43,19 @@ and are Git ignored. Existing mjlab checkpoints are reused.
 
 ## Deployment checkout
 
+Clone the SDK beside this repository:
+
 ```bash
-git fetch origin
-git worktree add ../wheeled_bipedal_sdk sdk
-# If sdk has no local branch yet: git worktree add -b sdk ../wheeled_bipedal_sdk origin/sdk
+git clone git@github.com:JJUNE0/robot_sdk.git ../robot_sdk
 ```
 
-Training works without that checkout. Optional policy-transfer/reference/export
-tools use `WHEELED_BIPEDAL_SDK_ROOT=/absolute/path/to/wheeled_bipedal_sdk`, or
-automatically find a registered `sdk` worktree. The SDK README documents
+Optional policy-transfer/reference/export tools find `../robot_sdk` by default.
+For another location, set
+`WHEELED_BIPEDAL_SDK_ROOT=/absolute/path/to/robot_sdk`.
+See the [SDK README](https://github.com/JJUNE0/robot_sdk#readme) for
 standalone ONNX execution and sim2sim validation.
 
-Branches have different directory contents. Develop each in its own worktree;
-copy/cherry-pick selected shared asset changes rather than merging the two
-branch tips wholesale. `backup/pre_sdk_split_20261216` preserves the complete
-tracked tree before separation.
+The repositories are managed independently; no Git submodule is registered.
+Export selected policies/configurations to the SDK repository and maintain
+shared asset changes explicitly. The earlier `sdk` branch is retained as a
+migration backup; new deployment changes belong in `robot_sdk`.

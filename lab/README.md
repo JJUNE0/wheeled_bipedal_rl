@@ -129,16 +129,20 @@ a failing exit code. No system-wide Isaac Sim process is stopped.
 Required XML/STL assets are tracked under `assets/`; no SDK checkout is needed
 for training. TITA assets now live under `assets/tita/`.
 
-Deployment code lives on branch `sdk`. Cross-simulator policy transfer,
-PacketPd reference comparison, and legacy policy export tools use that checkout:
+Deployment code lives in the independent
+[`robot_sdk`](https://github.com/JJUNE0/robot_sdk) repository. Cross-simulator
+policy transfer, PacketPd reference comparison, and legacy policy export
+use that checkout:
 
 ```bash
-git worktree add ../wheeled_bipedal_sdk sdk
-export WHEELED_BIPEDAL_SDK_ROOT=../wheeled_bipedal_sdk
+git clone git@github.com:JJUNE0/robot_sdk.git ../robot_sdk
+# Only needed when the SDK is stored somewhere else:
+export WHEELED_BIPEDAL_SDK_ROOT=/absolute/path/to/robot_sdk
 ```
 
-A registered `sdk` worktree is detected automatically; the environment variable
-also supports an independent clone. `select_identified.py` reads training
+The default SDK location is `../robot_sdk`, alongside the training repository.
+No submodule is required.
+`select_identified.py` reads training
 checkpoints locally; set `WHEELED_BIPEDAL_TRAINING_ROOT` if the original mjlab
 logs are in another training checkout.
 
