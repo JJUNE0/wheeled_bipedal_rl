@@ -11,11 +11,14 @@ lab/
   common/          SAC++ learner, common task/controller, evaluation tools
 assets/            robot XML, meshes and supporting asset files
 docs/              simulator audits and experiment results
-mj_lab -> lab/mj_lab   compatibility for existing imports and commands
+mj_lab -> lab/mj_lab   symbolic link for existing imports and commands
 ```
 
-See [training instructions](lab/README.md), [experiment plan](plan.md),
-and [identified policy selection](docs/benchmark_3sim/identified_checkpoint_selection.md).
+See [training instructions](lab/README.md) and
+[identified policy selection](docs/benchmark_3sim/identified_checkpoint_selection.md).
+`mj_lab` is a symbolic link, not a Git submodule. Its source files are tracked
+directly under `lab/mj_lab/`. The link preserves existing Python imports and commands.
+
 The selected flat policy is `flat_s2_20000.onnx`; its deployment configuration
 and ONNX are versioned on `sdk`.
 
